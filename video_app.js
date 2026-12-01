@@ -110,9 +110,25 @@
     return `${String(mins).padStart(2, '0')}:${String(whole).padStart(2, '0')}.${tenths}`;
   }
 
+  let videoEngineWarned = false;
   function ensureVideoEngine() {
-    if (!engine && window.BlueDotVideoEngine && videoCanvas) {
-      engine = new window.BlueDotVideoEngine(videoCanvas);
+    if (!engine && videoCanvas) {
+      if (typeof window.BlueDotVideoEngine !== 'function') {
+        if (!videoEngineWarned) {
+          videoEngineWarned = true;
+          shared().showToast('Motor de vídeo WebGL no disponible. Recarga BlueDot para actualizar la caché.', 4500);
+        }
+        return null;
+      }
+      try {
+        engine = new window.BlueDotVideoEngine(videoCanvas);
+      } catch (err) {
+        if (!videoEngineWarned) {
+          videoEngineWarned = true;
+          shared().showToast((err && err.message) || 'No se pudo iniciar WebGL para vídeo.', 4500);
+        }
+        return null;
+      }
     }
     return engine;
   }
@@ -792,6 +808,10 @@
   videoExportBtn.addEventListener('click', async () => {
     const clip = clips[activeClipIdx];
     if (!clip || !window.BlueDotVideoExporter) return;
+    if (typeof HTMLCanvasElement.prototype.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+      shared().showToast('Tu navegador no soporta exportación de vídeo en local (usa Chrome/Safari iOS 16+)', 4200);
+      return;
+    }
 
     setPlaying(false);
     const prof = PROFILES[clip.profileIdx] || PROFILES[0];

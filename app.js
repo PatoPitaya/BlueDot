@@ -39,6 +39,7 @@
   const presetReadout       = document.getElementById('preset-readout');
   const photoCounter        = document.getElementById('photo-counter');
   const applyAllBtn         = document.getElementById('apply-all-btn');
+  const photoResetBtn       = document.getElementById('photo-reset-btn');
   const previewWrapper      = document.getElementById('preview-wrapper');
   const editorialFrameStage = document.getElementById('editorial-frame-stage');
   const editorialTopMeta    = document.getElementById('editorial-top-meta');
@@ -2290,7 +2291,7 @@
 
   // ---------- Full-Resolution Export & Web Share API ----------
 
-  async function renderPhotoToFile(photo) {
+  async function renderPhotoToFile(photo, onProgress) {
     const isRawSrc = !!(window.BlueDotRaw && window.BlueDotRaw.isRawFile(photo.file));
     const useFullRaw = isRawSrc && exportProfile !== 'social';
     let loaded;
@@ -2308,6 +2309,8 @@
     let fLoaded = null;
     let exportSourceImg = loaded.img;
     let erasedExportCanvas = null;
+    let socialScaledCanvas = null;
+    let forceScreenSharpen = false;
     try {
       const eng = ensureEngine();
       if (photo.eraseStrokes && photo.eraseStrokes.length > 0 && window.BlueDotInpaint) {
@@ -2316,8 +2319,8 @@
         erasedExportCanvas = window.BlueDotInpaint.applyEraseStrokes(loaded.img, photo.eraseStrokes, { inPlace: !!loaded.fullRes });
         exportSourceImg = erasedExportCanvas;
       }
-      const natW = exportSourceImg.naturalWidth || exportSourceImg.width;
-      const natH = exportSourceImg.naturalHeight || exportSourceImg.height;
+      let natW = exportSourceImg.naturalWidth || exportSourceImg.width;
+      let natH = exportSourceImg.naturalHeight || exportSourceImg.height;
       if (!photo.aiProfile) {
         photo.aiProfile = eng.analyzePhoto(exportSourceImg, photo.exif);
         photo.denoise = photo.aiProfile.autoDenoise || 0.0;
@@ -2328,7 +2331,7 @@
       }
 
       const cropOffset = ensureCropOffsetForMode(photo, photo.cropMode);
-      const st = window.BlueDotEngine.computeTransformState(
+      let st = window.BlueDotEngine.computeTransformState(
         natW,
         natH,
         photo.cropMode,
@@ -2336,7 +2339,34 @@
         photo.angle,
         cropOffset
       );
-      const dim = window.BlueDotEngine.computeSocialDimensions(st.outW, st.outH, exportProfile);
+      let dim = window.BlueDotEngine.computeSocialDimensions(st.outW, st.outH, exportProfile);
+
+      // Fast path for Redes HD: pre-scale large camera JPEGs before WebGL tiling
+      // so mobile browsers never allocate a 168 MB 42.4 MP canvas unnecessarily.
+      if (exportProfile === 'social' && dim.scaled && window.BlueDotEngine.resampleCanvasHighQuality) {
+        const ratio = Math.min(dim.width / st.outW, dim.height / st.outH);
+        if (ratio < 0.92) {
+          const scaledW = Math.max(16, Math.round(natW * ratio));
+          const scaledH = Math.max(16, Math.round(natH * ratio));
+          socialScaledCanvas = window.BlueDotEngine.resampleCanvasHighQuality(exportSourceImg, scaledW, scaledH);
+          if (socialScaledCanvas !== exportSourceImg) {
+            exportSourceImg = socialScaledCanvas;
+            natW = scaledW;
+            natH = scaledH;
+            st = window.BlueDotEngine.computeTransformState(
+              natW,
+              natH,
+              photo.cropMode,
+              photo.zoom,
+              photo.angle,
+              cropOffset
+            );
+            dim = window.BlueDotEngine.computeSocialDimensions(st.outW, st.outH, exportProfile);
+            forceScreenSharpen = true;
+          }
+        }
+      }
+
       const mp = ((dim.width * dim.height) / 1000000).toFixed(1);
       exportStatus.textContent = exportProfile === 'social'
         ? `Optimizando Redes HD (${dim.width}×${dim.height})…`
@@ -2347,6 +2377,8 @@
       const exportOpts = {
         quality: exportProfile === 'social' ? 0.95 : 1.0,
         exportProfile,
+        forceScreenSharpen,
+        onProgress,
         aiProfile: photo.aiProfile,
         aiLightStrength: photo.aiLightStrength,
         aiDarkStrength: photo.aiDarkStrength,
@@ -2393,8 +2425,12 @@
       const blob = window.BlueDotLayers
         ? await window.BlueDotLayers.compositeExport(eng, exportSourceImg, photo, exportOpts, (i, total, name) => {
             exportStatus.textContent = `Componiendo capa ${i}/${total}: ${name}…`;
+            if (typeof onProgress === 'function') {
+              onProgress(((i - 1) / Math.max(1, total)) * 100);
+            }
           })
         : await eng.exportFullResolution(exportSourceImg, photo.presetId, photo.intensity, exportOpts);
+      if (typeof onProgress === 'function') onProgress(100);
       const outName = buildOutputFilename(photo);
       const mimeType = exportProfile === 'png' ? 'image/png' : 'image/jpeg';
       const mb = (blob.size / (1024 * 1024)).toFixed(1);
@@ -2402,6 +2438,10 @@
       file._telemetry = `${mp} MP · ${dim.width}×${dim.height} · ${mb} MB`;
       return file;
     } finally {
+      if (socialScaledCanvas) {
+        socialScaledCanvas.width = 0;
+        socialScaledCanvas.height = 0;
+      }
       if (erasedExportCanvas && erasedExportCanvas !== loaded.img) {
         erasedExportCanvas.width = 0;
         erasedExportCanvas.height = 0;
@@ -2494,11 +2534,11 @@
     const photo = photos[activeIndex];
     if (!photo) return;
     const copiedCaption = copyCaptionIfEnabled(photo);
-    setBusy(true, exportProfile === 'social' ? 'Preparando Redes HD (máxima calidad)…' : 'Exportando máxima resolución…');
+    setBusy(true, exportProfile === 'social' ? 'Preparando Redes HD (máxima calidad)…' : 'Exportando máxima resolución…', true);
     await new Promise((r) => requestAnimationFrame(() => r()));
 
     try {
-      const file = await renderPhotoToFile(photo);
+      const file = await renderPhotoToFile(photo, (pct) => setExportProgress(pct));
       setBusy(false);
       await shareOrDownloadFiles([file], false);
       if (copiedCaption) {
@@ -2513,7 +2553,7 @@
   async function exportAllPhotos() {
     if (!photos.length) return;
     const copiedCaption = copyCaptionIfEnabled(photos[activeIndex] || photos[0]);
-    setBusy(true, `Procesando 1 de ${photos.length}…`);
+    setBusy(true, `Procesando 1 de ${photos.length}…`, true);
     await new Promise((r) => requestAnimationFrame(() => r()));
 
     const exportedFiles = [];
@@ -2521,7 +2561,10 @@
       for (let i = 0; i < photos.length; i++) {
         exportStatus.textContent = `Procesando foto ${i + 1} de ${photos.length}…`;
         await new Promise((r) => requestAnimationFrame(() => r()));
-        const file = await renderPhotoToFile(photos[i]);
+        const file = await renderPhotoToFile(photos[i], (pct) => {
+          const totalPct = ((i + (pct / 100)) / photos.length) * 100;
+          setExportProgress(totalPct);
+        });
         exportedFiles.push(file);
       }
       setBusy(false);
@@ -2533,6 +2576,84 @@
       setBusy(false);
       showToast(err.message || 'Error al exportar el lote');
     }
+  }
+
+  function resetCurrentPhotoAdjustments() {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    const defPreset = presetById[DEFAULT_PRESET_ID] || PRESETS[0];
+    const sp = (defPreset && defPreset.defaultSpatial) || {};
+    photo.presetId = DEFAULT_PRESET_ID;
+    photo.intensity = DEFAULT_INTENSITY;
+    photo.preset2Id = null;
+    photo.intensity2 = 0.35;
+    photo.aiLightStrength = 1.0;
+    photo.aiDarkStrength = 0.0;
+    photo.colorSat = 1.0;
+    photo.subjectPop = sp.subjectPop || 0.0;
+    photo.skyDrama = sp.skyDrama || 0.0;
+    photo.foregroundAnchor = sp.foregroundAnchor || 0.0;
+    photo.ortonGlow = sp.ortonGlow || 0.0;
+    photo.radialLight = sp.radialLight || 0.0;
+    photo.fxGlow = 0.0;
+    photo.fxMotionBlur = 0.0;
+    photo.fxMotionAngle = 0.0;
+    photo.fxHdr = 0.0;
+    photo.fxFilm = 0.0;
+    photo.fxGrain = -1.0;
+    photo.fxDream = 0.0;
+    photo.fxGaussian = 0.0;
+    photo.fxDoubleExp = 0.0;
+    photo.cropMode = 'original';
+    photo.zoom = 1.0;
+    photo.angle = 0.0;
+    photo.cropOffsets = {};
+    photo.sharpStrength = 0.0;
+    photo.deblurStrength = (photo.aiProfile && photo.aiProfile.autoDeblur) || 0.0;
+    photo.denoise = (photo.aiProfile && photo.aiProfile.autoDenoise) || 0.0;
+    photo.hasMask = false;
+    if (photo.maskCanvas) {
+      photo.maskCanvas.width = 0;
+      photo.maskCanvas.height = 0;
+      photo.maskCanvas = null;
+    }
+    const hadErase = photo.eraseStrokes && photo.eraseStrokes.length > 0;
+    photo.eraseStrokes = [];
+    if (photo.fusionFile) {
+      photo.fusionFile = null;
+      photo.fusionDecodedBlob = null;
+      photo.fusionSourceId = null;
+      photo.fusionLabel = '';
+      if (engine) engine.setFusionSource(null);
+    }
+    if (photo.layers && photo.layers.length) {
+      for (let j = 0; j < photo.layers.length; j++) {
+        const l = photo.layers[j];
+        if (l.maskCanvas) {
+          l.maskCanvas.width = 0;
+          l.maskCanvas.height = 0;
+          l.maskCanvas = null;
+        }
+        l.imageEl = null;
+        if (typeof l.imageRevoke === 'function') {
+          try { l.imageRevoke(); } catch (_) {}
+          l.imageRevoke = null;
+        }
+      }
+      photo.layers = null;
+      if (window.BlueDotLayers) {
+        window.BlueDotLayers.ensurePhotoLayers(photo);
+      }
+    }
+    if (engine) engine.uploadSharpMask(null, true);
+    updateHeaderControls();
+    if (hadErase) {
+      rebuildErasedPreview(photo);
+    } else {
+      redrawPreview();
+      refreshSwatchesForActivePhoto();
+    }
+    showToast('Ajustes de la foto restaurados', 2000);
   }
 
   // ---------- Event Bindings ----------
@@ -2558,6 +2679,7 @@
   fusionDrawerBtn.addEventListener('click', () => setDrawer('fusion'));
 
   applyAllBtn.addEventListener('click', applyToAllPhotos);
+  if (photoResetBtn) photoResetBtn.addEventListener('click', resetCurrentPhotoAdjustments);
   shareBtn.addEventListener('click', exportCurrentPhoto);
   shareAllBtn.addEventListener('click', exportAllPhotos);
 
@@ -2845,7 +2967,8 @@
         await new Promise((r) => setTimeout(r, 320));
       }
     }
-    showToast(isVid ? 'Vídeo guardado' : (files.length > 1 ? `${files.length} fotos guardadas` : 'JPEG guardado'));
+    const isPng = files[0] && files[0].type === 'image/png';
+    showToast(isVid ? 'Vídeo guardado' : (files.length > 1 ? `${files.length} fotos guardadas` : (isPng ? 'PNG guardado' : 'JPEG guardado')));
   });
 
   // Layers drawer ("Capas") controls
@@ -3355,7 +3478,7 @@
     ftpWatchDot.classList.toggle('is-hidden', !watching);
     ftpWatchLabel.textContent = watching
       ? `Vigilando FTP: ${ftpWatchDirHandle.name}`
-      : 'Vigilar carpeta FTP';
+      : 'Carpeta automática';
   }
 
   function stopFtpWatcher(silent) {
@@ -3450,6 +3573,9 @@
   }
 
   if (ftpWatchBtn) {
+    if (typeof window.showDirectoryPicker !== 'function') {
+      ftpWatchBtn.classList.add('is-unsupported');
+    }
     ftpWatchBtn.addEventListener('click', toggleFtpWatcher);
   }
 
@@ -3469,7 +3595,7 @@
   document.addEventListener(
     'touchmove',
     (e) => {
-      if (!e.target.closest('.film-strip, .thumb-strip, .blend-strip, .fx-mode-strip, .layers-list, .caption-cat-group, .bluedot-slider, .quick-controls, .video-timeline, .video-quick-bar, #video-preview-wrapper')) {
+      if (!e.target.closest('.tool-drawer, .ready-card, .film-strip, .thumb-strip, .blend-strip, .fx-mode-strip, .layers-list, .caption-cat-group, .bluedot-slider, .quick-controls, .video-timeline, .video-quick-bar, #video-preview-wrapper')) {
         e.preventDefault();
       }
     },

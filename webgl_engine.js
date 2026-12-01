@@ -3960,6 +3960,11 @@
         gl.uniform1f(exportPipe.uniforms.localClarity, v13Look.clarity);
         gl.uniform1f(exportPipe.uniforms.highlightRolloff, v13Look.rolloff);
 
+        const tilesX = Math.max(1, Math.ceil(outW / tileCore));
+        const tilesY = Math.max(1, Math.ceil(outH / tileCore));
+        const totalTiles = tilesX * tilesY;
+        let doneTiles = 0;
+
         for (let dy = 0; dy < outH; dy += tileCore) {
           const th = Math.min(tileCore, outH - dy);
           for (let dx = 0; dx < outW; dx += tileCore) {
@@ -4045,6 +4050,10 @@
             gl.finish();
 
             outCtx.drawImage(glCanvas, pad, pad, tw, th, dx, dy, tw, th);
+            doneTiles += 1;
+            if (typeof opts.onProgress === 'function') {
+              opts.onProgress((doneTiles / totalTiles) * 100);
+            }
           }
         }
       } finally {
@@ -4071,7 +4080,7 @@
       if (exportProfile === '__layer_canvas__') {
         return outputCanvas;
       }
-      return finalizeSocialCanvasExport(outputCanvas, outW, outH, exportProfile, q, opts.branding);
+      return finalizeSocialCanvasExport(outputCanvas, outW, outH, exportProfile, q, opts.branding, !!opts.forceScreenSharpen);
     }
   }
 
@@ -4095,8 +4104,8 @@
 
   function resampleCanvasHighQuality(srcCanvas, targetW, targetH) {
     let cur = srcCanvas;
-    let curW = srcCanvas.width;
-    let curH = srcCanvas.height;
+    let curW = srcCanvas.naturalWidth || srcCanvas.width;
+    let curH = srcCanvas.naturalHeight || srcCanvas.height;
 
     while (curW > targetW || curH > targetH) {
       const nextW = curW * 0.5 > targetW ? Math.round(curW * 0.5) : targetW;
@@ -4473,7 +4482,7 @@
     overlayCanvas.classList.remove('is-hidden');
   }
 
-  async function finalizeSocialCanvasExport(outputCanvas, outW, outH, exportProfile, q, branding) {
+  async function finalizeSocialCanvasExport(outputCanvas, outW, outH, exportProfile, q, branding, forceScreenSharpen) {
     const target = computeSocialDimensions(outW, outH, exportProfile);
     let finalCanvas = outputCanvas;
     try {
@@ -4481,6 +4490,8 @@
         finalCanvas = resampleCanvasHighQuality(outputCanvas, target.width, target.height);
         outputCanvas.width = 0;
         outputCanvas.height = 0;
+        applyScreenOutputSharpen(finalCanvas, 0.28);
+      } else if (exportProfile === 'social' && forceScreenSharpen) {
         applyScreenOutputSharpen(finalCanvas, 0.28);
       }
       finalCanvas = applyEditorialBrandingToCanvas(finalCanvas, branding);
@@ -4504,6 +4515,7 @@
   BlueDotEngine.computeCropRect = computeCropRect;
   BlueDotEngine.computeSmartOffsetForCrop = computeSmartOffsetForCrop;
   BlueDotEngine.computeSocialDimensions = computeSocialDimensions;
+  BlueDotEngine.resampleCanvasHighQuality = resampleCanvasHighQuality;
   BlueDotEngine.generateLUTData = generateLUTData;
   BlueDotEngine.finalizeCanvasBlob = finalizeSocialCanvasExport;
   BlueDotEngine.formatExifMetadata = formatExifMetadata;

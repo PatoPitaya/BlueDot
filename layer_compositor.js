@@ -503,7 +503,8 @@
         outH,
         baseExportOpts.exportProfile || 'social',
         typeof baseExportOpts.quality === 'number' ? baseExportOpts.quality : 0.95,
-        baseExportOpts.branding || null
+        baseExportOpts.branding || null,
+        !!baseExportOpts.forceScreenSharpen
       );
     } finally {
       scratch.width = 0;

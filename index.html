@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#758B7C">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="BlueDot">
   <meta name="description" content="BlueDot: editor móvil de fotos y vídeo.">
@@ -90,6 +91,12 @@
 
       <div class="top-actions">
         <button id="apply-all-btn" class="pill-btn pill-btn--accent is-hidden" type="button">Aplicar a todas</button>
+        <button id="photo-reset-btn" class="glyph-btn" type="button" aria-label="Restaurar ajustes de la foto" title="Restaurar ajustes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -452,14 +459,24 @@
 
   <!-- PANTALLA DE EDICIÓN DE VÍDEO BLUEDOT -->
   <main id="video-editor-screen" class="screen screen--editor screen--video is-hidden">
-    <header class="top-bar">
+    <header class="top-bar top-bar--brand">
       <div class="top-left">
-        <button id="video-home-btn" class="pill-btn pill-btn--ghost" type="button" aria-label="Volver al inicio">← Inicio</button>
-        <button id="add-videos-btn" class="pill-btn pill-btn--ghost" type="button" aria-label="Elegir otro vídeo">+ Vídeos</button>
+        <button id="video-home-btn" class="glyph-btn" type="button" aria-label="Volver al inicio">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14.5 5.5L8 12l6.5 6.5"></path>
+          </svg>
+        </button>
+        <button id="add-videos-btn" class="glyph-btn" type="button" aria-label="Elegir otro vídeo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 5.5v13"></path>
+            <path d="M5.5 12h13"></path>
+          </svg>
+        </button>
       </div>
 
       <div class="evf-readout">
         <span class="brand-wordmark">BlueDot</span>
+        <span class="brand-tagline">EDITOR DE VÍDEO</span>
         <span id="video-preset-readout" class="readout-film">TIDE MATTE</span>
         <span id="video-counter" class="readout-counter is-hidden">1 / 1</span>
       </div>
