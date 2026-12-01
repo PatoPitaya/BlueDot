@@ -1,0 +1,10 @@
+# Blueprint de Render: sitio estático PWA (gratis, siempre activo, sin build step).
+services:
+  - type: web
+    name: bluedot
+    runtime: static
+    staticPublishPath: .
+    headers:
+      - path: /*
+        name: Cache-Control
+        value: no-cache
