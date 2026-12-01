@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1B1D1E">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="PaleDot">
+  <meta name="description" content="PaleDot — The Pale Blue Dot: editor móvil WebGL con capas, RAW 42.4 MP, IA y vídeo HLG/S-Log2.">
+  <title>PaleDot — The Pale Blue Dot</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <input id="file-input" type="file" accept="image/jpeg,image/png,image/x-sony-arw,image/x-adobe-dng,.arw,.ARW,.dng,.DNG,.cr2,.CR2,.cr3,.CR3,.nef,.NEF,.raf,.RAF,.orf,.ORF,.rw2,.RW2" multiple hidden>
+  <input id="fusion-file-input" type="file" accept="image/jpeg,image/png,image/x-sony-arw,image/x-adobe-dng,.arw,.ARW,.dng,.DNG,.cr2,.CR2,.cr3,.CR3,.nef,.NEF,.raf,.RAF,.orf,.ORF,.rw2,.RW2" hidden>
+  <input id="layer-image-input" type="file" accept="image/jpeg,image/png,image/x-sony-arw,image/x-adobe-dng,.arw,.ARW,.dng,.DNG,.cr2,.CR2,.cr3,.CR3,.nef,.NEF,.raf,.RAF,.orf,.ORF,.rw2,.RW2" hidden>
+  <input id="custom-logo-input" type="file" accept="image/png,image/webp,image/svg+xml" hidden>
+  <input id="video-file-input" type="file" accept="video/mp4,video/quicktime,video/*" multiple hidden>
+
+  <!-- PANTALLA INICIAL -->
+  <main id="welcome-screen" class="screen screen--welcome">
+    <div class="evf-corners" aria-hidden="true">
+      <span class="evf-corner evf-corner--tl"></span>
+      <span class="evf-corner evf-corner--tr"></span>
+      <span class="evf-corner evf-corner--bl"></span>
+      <span class="evf-corner evf-corner--br"></span>
+    </div>
+
+    <div class="welcome-top">
+      <span class="evf-tag">EVF · WEBGL 64³</span>
+      <span class="evf-rec"><i class="rec-dot"></i>PALEDOT · OFFLINE</span>
+    </div>
+
+    <section class="welcome-center">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true">
+          <span class="brand-ring"></span>
+          <span class="brand-dot"></span>
+        </div>
+        <h1 class="brand-title">PaleDot<span class="brand-paledot" aria-hidden="true"></span></h1>
+        <p class="brand-sub">THE PALE BLUE DOT</p>
+      </div>
+
+      <div class="welcome-actions">
+        <button id="choose-photos-btn" class="btn-hero" type="button">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="14" rx="2.5"></rect>
+            <circle cx="12" cy="12" r="3.2"></circle>
+            <path d="M8.5 5l1.2-1.8h4.6L15.5 5"></path>
+          </svg>
+          <span>Editar Fotos</span>
+        </button>
+
+        <button id="choose-videos-btn" class="btn-hero btn-hero--video" type="button">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="6" width="13.5" height="12" rx="2.2"></rect>
+            <path d="M16 10l5-3v10l-5-3z"></path>
+            <circle cx="7" cy="10" r="1" fill="currentColor" stroke="none"></circle>
+          </svg>
+          <span>Editar Vídeos</span>
+        </button>
+
+        <button id="ftp-watch-btn" class="btn-ftp-watch" type="button">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            <path d="M12 11v4"></path>
+            <path d="M9.5 13.5L12 16l2.5-2.5"></path>
+          </svg>
+          <span id="ftp-watch-label">Vigilar carpeta FTP</span>
+          <span id="ftp-watch-dot" class="ftp-watch-dot is-hidden" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <p class="welcome-note">Fotos 42.4 MP RAW + Capas + Vídeo HLG / S-Log2</p>
+    </section>
+
+    <footer class="welcome-footer">
+      <span class="evf-spec">14 ESTILOS · CAPAS · RAW</span>
+      <span class="evf-spec">12 CINE · HLG / S-LOG2</span>
+    </footer>
+  </main>
+
+  <!-- PANTALLA DE EDICIÓN DE FOTOS -->
+  <main id="editor-screen" class="screen screen--editor is-hidden">
+    <!-- Barra superior ultra minimalista -->
+    <header class="top-bar">
+      <div class="top-left">
+        <button id="photo-home-btn" class="pill-btn pill-btn--ghost" type="button" aria-label="Volver al inicio">← Inicio</button>
+        <button id="add-photos-btn" class="pill-btn pill-btn--ghost" type="button" aria-label="Elegir otras fotos">+ Fotos</button>
+      </div>
+
+      <div class="evf-readout">
+        <span id="preset-readout" class="readout-film">CLASSIC CHROME</span>
+        <span id="photo-counter" class="readout-counter is-hidden">1 / 1</span>
+      </div>
+
+      <div class="top-actions">
+        <button id="apply-all-btn" class="pill-btn pill-btn--accent is-hidden" type="button">Aplicar a todas</button>
+      </div>
+    </header>
+
+    <!-- Visor principal con WebGL -->
+    <section class="stage-area">
+      <div id="preview-wrapper" class="preview-wrapper">
+        <div class="stage-ticks" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div id="editorial-frame-stage" class="editorial-frame-stage">
+          <div id="editorial-top-meta" class="editorial-meta-row editorial-meta-row--top is-hidden">
+            <span id="editorial-date-out" class="editorial-meta-left"></span>
+            <span id="editorial-title-out" class="editorial-meta-right"></span>
+          </div>
+          <div id="editorial-photo-slot" class="editorial-photo-slot">
+            <canvas id="preview-canvas" class="preview-canvas"></canvas>
+            <canvas id="layer-composite-canvas" class="layer-composite-canvas is-hidden"></canvas>
+            <canvas id="editorial-stamp-canvas" class="editorial-stamp-canvas is-hidden"></canvas>
+            <canvas id="erase-overlay-canvas" class="erase-overlay-canvas is-hidden"></canvas>
+
+            <!-- Cuadrícula regla de tercios + línea horizonte al encuadrar/enderezar -->
+            <div id="crop-grid" class="crop-grid is-hidden" aria-hidden="true">
+              <span class="grid-v grid-v--1"></span>
+              <span class="grid-v grid-v--2"></span>
+              <span class="grid-h grid-h--1"></span>
+              <span class="grid-h grid-h--2"></span>
+              <span class="grid-horizon"></span>
+            </div>
+          </div>
+          <div id="editorial-bot-meta" class="editorial-meta-row editorial-meta-row--bottom is-hidden">
+            <span id="editorial-gear-out" class="editorial-meta-left"></span>
+            <span id="editorial-brand-out" class="editorial-meta-center">THE PALE BLUE DOT</span>
+            <span id="editorial-params-out" class="editorial-meta-right"></span>
+          </div>
+        </div>
+
+        <div id="ai-badge" class="ai-badge is-hidden">IA · STREET</div>
+        <div id="original-badge" class="original-badge is-hidden">ANTES · ORIGINAL</div>
+        <div id="compare-hint" class="compare-hint is-hidden">Mantén pulsado para ver original · Pellizca para zoom</div>
+
+        <!-- Sugerencia creativa de la IA Pro -->
+        <div id="ai-suggestion-bar" class="ai-suggestion-bar is-hidden">
+          <span id="ai-sug-text" class="ai-sug-text">✦ Receta IA</span>
+          <div class="ai-sug-actions">
+            <button id="ai-sug-apply" class="ai-sug-btn ai-sug-btn--apply" type="button">Aplicar</button>
+            <button id="ai-sug-next" class="ai-sug-btn" type="button" aria-label="Otra sugerencia">↻</button>
+            <button id="ai-sug-close" class="ai-sug-btn" type="button" aria-label="Cerrar sugerencia">✕</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tira de miniaturas (solo si hay varias fotos) -->
+    <section id="thumb-strip-wrap" class="thumb-strip-wrap is-hidden" aria-label="Fotos cargadas">
+      <div id="thumb-strip" class="thumb-strip"></div>
+    </section>
+
+    <!-- Panel colapsable de Encuadre: Orig / 4:5 V / 5:4 H + Zoom + Enderezar -->
+    <section id="crop-drawer" class="tool-drawer is-hidden" aria-label="Encuadre, zoom y enderezar">
+      <div class="drawer-row drawer-row--ratios">
+        <div class="ratio-group">
+          <button id="ratio-orig-btn" class="pill-btn ratio-btn is-active" type="button">Orig</button>
+          <button id="ratio-45-btn" class="pill-btn ratio-btn" type="button">4:5 V</button>
+          <button id="ratio-54-btn" class="pill-btn ratio-btn" type="button">5:4 H</button>
+        </div>
+        <button id="crop-reset-btn" class="pill-btn pill-btn--ghost" type="button">Reset</button>
+      </div>
+      <div class="drawer-row drawer-row--ratios">
+        <span class="blend-label">Exportar:</span>
+        <div class="ratio-group">
+          <button id="export-social-btn" class="pill-btn ratio-btn is-active" type="button">Redes HD</button>
+          <button id="export-orig-btn" class="pill-btn ratio-btn" type="button">Full 42MP</button>
+          <button id="export-png-btn" class="pill-btn ratio-btn" type="button">Master PNG</button>
+        </div>
+      </div>
+      <div class="drawer-row drawer-row--tools">
+        <div class="ratio-group">
+          <button id="frame-toggle-btn" class="pill-btn ratio-btn" type="button">Marco EXIF</button>
+          <button id="stamp-toggle-btn" class="pill-btn ratio-btn is-active" type="button">Sello PaleDot</button>
+        </div>
+        <div class="ratio-group">
+          <button id="stamp-logo-btn" class="pill-btn pill-btn--ghost" type="button">Logo PNG</button>
+          <button id="stamp-logo-reset-btn" class="pill-btn pill-btn--ghost is-hidden" type="button" aria-label="Restaurar logo PaleDot">✕ Logo</button>
+        </div>
+      </div>
+      <div id="frame-options-row" class="drawer-row drawer-row--tools is-hidden">
+        <div class="ratio-group">
+          <button id="frame-ivory-btn" class="pill-btn ratio-btn is-active" type="button">Marfil #F4F1EA</button>
+          <button id="frame-graphite-btn" class="pill-btn ratio-btn" type="button">Grafito #1B1D1E</button>
+        </div>
+        <input id="frame-title-input" class="editorial-input" type="text" maxlength="42" placeholder="Título corto opcional…" aria-label="Título corto opcional para el marco">
+      </div>
+      <div class="drawer-sliders">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Zoom</span><span id="zoom-val" class="slider-val">1.0×</span></span>
+          <input id="zoom-slider" class="fuji-slider" type="range" min="1.0" max="3.0" step="0.02" value="1.0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Enderezar</span><span id="angle-val" class="slider-val">0.0°</span></span>
+          <input id="angle-slider" class="fuji-slider" type="range" min="-15" max="15" step="0.1" value="0">
+        </label>
+      </div>
+    </section>
+
+    <!-- Panel colapsable de Mezcla y Opacidad Manual -->
+    <section id="blend-drawer" class="tool-drawer is-hidden" aria-label="Opacidad y mezcla de filtros">
+      <div class="drawer-sliders">
+        <label class="slider-item">
+          <span class="slider-meta"><span id="primary-name-val">Classic Chrome</span><span id="opacity-val" class="slider-val">100%</span></span>
+          <input id="opacity-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="100">
+        </label>
+      </div>
+      <div class="blend-row">
+        <span class="blend-label">+ Combinar:</span>
+        <div id="blend-strip" class="blend-strip"></div>
+      </div>
+      <div id="secondary-slider-wrap" class="drawer-sliders is-hidden">
+        <label class="slider-item">
+          <span class="slider-meta"><span id="secondary-name-val">Segundo filtro</span><span id="opacity2-val" class="slider-val">35%</span></span>
+          <input id="opacity2-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="35">
+        </label>
+      </div>
+    </section>
+
+    <!-- Panel colapsable de Súper-Nitidez, Anti-Movimiento y Antiruido -->
+    <section id="sharp-drawer" class="tool-drawer is-hidden" aria-label="Súper-nitidez, anti-movimiento y antiruido">
+      <div class="drawer-row">
+        <span id="diag-readout" class="diag-readout">Nitidez: — · Ruido: —</span>
+      </div>
+      <div class="drawer-row drawer-row--tools">
+        <div class="ratio-group">
+          <button id="brush-paint-btn" class="pill-btn ratio-btn" type="button">🖌 Pintar</button>
+          <button id="brush-erase-btn" class="pill-btn ratio-btn" type="button">Borrador</button>
+        </div>
+        <div class="ratio-group">
+          <button id="brush-all-btn" class="pill-btn pill-btn--accent" type="button">Toda la foto</button>
+          <button id="brush-clear-btn" class="pill-btn pill-btn--ghost" type="button">Limpiar</button>
+        </div>
+      </div>
+      <div class="drawer-sliders">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Súper-Nitidez</span><span id="sharp-val" class="slider-val">0%</span></span>
+          <input id="sharp-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Anti-Movimiento</span><span id="deblur-val" class="slider-val">0%</span></span>
+          <input id="deblur-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+        </label>
+      </div>
+      <div class="drawer-sliders">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Antiruido</span><span id="denoise-val" class="slider-val">0%</span></span>
+          <input id="denoise-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+        </label>
+      </div>
+    </section>
+
+    <!-- Panel colapsable de IA (IA Auto + Luz/Dark + Máscaras Espaciales 3D/Cielo/Orton) -->
+    <section id="ai-drawer" class="tool-drawer is-hidden" aria-label="Modo IA combinable, fuerza, color y máscaras espaciales">
+      <div class="drawer-row drawer-row--tools">
+        <div class="ratio-group">
+          <button id="ai-auto-btn" class="pill-btn pill-btn--accent" type="button">✦ IA Auto</button>
+          <button id="ai-light-btn" class="pill-btn pill-btn--ai is-active" type="button">✦ Luz</button>
+          <button id="ai-dark-btn" class="pill-btn pill-btn--dark" type="button">☾ Dark</button>
+          <button id="ai-off-btn" class="pill-btn ratio-btn" type="button">OFF</button>
+        </div>
+        <button id="bw-toggle-btn" class="pill-btn ratio-btn" type="button">B&amp;N</button>
+      </div>
+      <div class="drawer-sliders drawer-sliders--compact">
+        <label class="slider-item">
+          <span class="slider-meta"><span>✦ IA Luz</span><span id="ai-light-val" class="slider-val">100%</span></span>
+          <input id="ai-light-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="100">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>☾ IA Dark</span><span id="ai-dark-val" class="slider-val">0%</span></span>
+          <input id="ai-dark-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Color</span><span id="color-val" class="slider-val">100%</span></span>
+          <input id="color-slider" class="fuji-slider" type="range" min="0" max="180" step="1" value="100">
+        </label>
+      </div>
+      <div class="drawer-sliders drawer-sliders--compact">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Relieve 3D Sujeto</span><span id="subject-pop-val" class="slider-val">0%</span></span>
+          <input id="subject-pop-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Drama Cielo/Suelo</span><span id="sky-drama-val" class="slider-val">0%</span></span>
+          <input id="sky-drama-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Resplandor Orton</span><span id="orton-glow-val" class="slider-val">0%</span></span>
+          <input id="orton-glow-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+        </label>
+      </div>
+    </section>
+
+    <!-- Panel colapsable de Fusión de 2 Imágenes (Movimiento + Sujeto Nítido) -->
+    <section id="fusion-drawer" class="tool-drawer is-hidden" aria-label="Fusión de dos imágenes">
+      <div class="blend-row">
+        <button id="fusion-add-btn" class="pill-btn pill-btn--accent" type="button">+ 2ª foto</button>
+        <div id="fusion-source-strip" class="blend-strip"></div>
+        <button id="fusion-clear-btn" class="pill-btn pill-btn--ghost" type="button">Quitar</button>
+      </div>
+      <div class="drawer-row drawer-row--tools">
+        <div class="ratio-group">
+          <button id="fusion-mode-sharp" class="pill-btn ratio-btn is-active" type="button">Sujeto Nítido</button>
+          <button id="fusion-mode-screen" class="pill-btn ratio-btn" type="button">Estelas</button>
+          <button id="fusion-mode-mix" class="pill-btn ratio-btn" type="button">Suave</button>
+          <button id="fusion-mode-dark" class="pill-btn ratio-btn" type="button">Oscuro</button>
+        </div>
+      </div>
+      <div class="drawer-sliders">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Mezcla fotos</span><span id="fusion-val" class="slider-val">55%</span></span>
+          <input id="fusion-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="55">
+        </label>
+      </div>
+    </section>
+
+    <!-- Panel colapsable de Modos y Efectos Creativos + Eliminar Cosas -->
+    <section id="fx-drawer" class="tool-drawer is-hidden" aria-label="Modos, efectos creativos y eliminar objetos">
+      <div id="fx-mode-strip" class="fx-mode-strip">
+        <button id="fx-ai-btn" class="pill-btn pill-btn--accent" type="button">✦ IA Idea</button>
+        <button class="pill-btn ratio-btn fx-chip is-active" data-fx="glow" type="button">Glow</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="motionBlur" type="button">Motion Blur</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="hdr" type="button">HDR</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="film" type="button">Film</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="grain" type="button">Grain</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="dream" type="button">Dreaming</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="orton" type="button">Orton</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="gaussian" type="button">Gaussian</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="doubleExp" type="button">Double Exp</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="erase" type="button">🧹 Eliminar</button>
+      </div>
+
+      <div id="fx-slider-panel">
+        <div class="drawer-sliders">
+          <label class="slider-item">
+            <span class="slider-meta"><span id="fx-amount-label">Glow (Pro-Mist)</span><span id="fx-amount-val" class="slider-val">0%</span></span>
+            <input id="fx-amount-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+          </label>
+          <button id="fx-reset-btn" class="pill-btn pill-btn--ghost" type="button">Reset FX</button>
+        </div>
+        <div id="fx-extra-row" class="drawer-row drawer-row--tools is-hidden">
+          <label id="fx-angle-wrap" class="slider-item is-hidden">
+            <span class="slider-meta"><span>Ángulo Motion</span><span id="fx-angle-val" class="slider-val">0°</span></span>
+            <input id="fx-angle-slider" class="fuji-slider" type="range" min="0" max="180" step="1" value="0">
+          </label>
+          <button id="fx-double-fusion-btn" class="pill-btn pill-btn--accent is-hidden" type="button">+ 2ª foto (Doble Exp)</button>
+        </div>
+      </div>
+
+      <div id="fx-erase-panel" class="is-hidden">
+        <div class="drawer-row drawer-row--tools">
+          <div class="ratio-group">
+            <button id="erase-paint-btn" class="pill-btn ratio-btn is-active" type="button">🧹 Pintar</button>
+            <button id="erase-undo-btn" class="pill-btn ratio-btn" type="button">↶ Deshacer</button>
+            <button id="erase-clear-btn" class="pill-btn pill-btn--ghost" type="button">Restaurar</button>
+          </div>
+          <span id="erase-count-badge" class="slider-val">0 borrados</span>
+        </div>
+        <div class="drawer-sliders">
+          <label class="slider-item">
+            <span class="slider-meta"><span>Tamaño pincel borrar</span><span id="erase-size-val" class="slider-val">35</span></span>
+            <input id="erase-size-slider" class="fuji-slider" type="range" min="12" max="80" step="1" value="35">
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel colapsable de Edición por Capas (Ajuste / Imagen / Máscara / Modo Fusión) -->
+    <section id="layers-drawer" class="tool-drawer is-hidden" aria-label="Edición por capas">
+      <div class="drawer-row drawer-row--tools">
+        <div class="ratio-group">
+          <button id="layer-add-adj-btn" class="pill-btn pill-btn--accent" type="button">+ Ajuste</button>
+          <button id="layer-add-img-btn" class="pill-btn ratio-btn" type="button">+ Foto</button>
+          <button id="layer-dup-btn" class="pill-btn ratio-btn" type="button">Duplicar</button>
+        </div>
+        <div class="ratio-group">
+          <button id="layer-up-btn" class="pill-btn ratio-btn" type="button" aria-label="Subir capa">↑</button>
+          <button id="layer-down-btn" class="pill-btn ratio-btn" type="button" aria-label="Bajar capa">↓</button>
+          <button id="layer-del-btn" class="pill-btn pill-btn--ghost" type="button">Eliminar</button>
+        </div>
+      </div>
+      <div id="layers-list" class="layers-list"></div>
+      <div class="drawer-row drawer-row--tools">
+        <div class="ratio-group">
+          <button id="layer-blend-btn" class="pill-btn ratio-btn" type="button">Fusión: Normal</button>
+          <button id="layer-mask-paint-btn" class="pill-btn ratio-btn" type="button">🖌 Máscara</button>
+          <button id="layer-mask-clear-btn" class="pill-btn pill-btn--ghost" type="button">Limpiar Máscara</button>
+        </div>
+      </div>
+      <div class="drawer-sliders">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Opacidad de capa</span><span id="layer-opacity-val" class="slider-val">100%</span></span>
+          <input id="layer-opacity-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="100">
+        </label>
+      </div>
+    </section>
+
+    <!-- Panel colapsable opcional de Generador de Caption EXIF -->
+    <section id="caption-drawer" class="tool-drawer is-hidden" aria-label="Generador de Caption para Instagram">
+      <div class="drawer-row drawer-row--tools">
+        <div class="ratio-group caption-cat-group">
+          <button id="cap-cat-nature" class="pill-btn ratio-btn is-active" data-cap-cat="nature" type="button">Naturaleza / Fauna</button>
+          <button id="cap-cat-minimal" class="pill-btn ratio-btn" data-cap-cat="minimal" type="button">Minimal / Calle</button>
+          <button id="cap-cat-light" class="pill-btn ratio-btn" data-cap-cat="light" type="button">Luz &amp; Atmósfera</button>
+          <button id="cap-cat-custom" class="pill-btn ratio-btn" data-cap-cat="custom" type="button">Texto libre</button>
+        </div>
+        <button id="caption-off-btn" class="pill-btn pill-btn--ghost" type="button">Desactivar</button>
+      </div>
+      <div id="caption-phrases-strip" class="blend-strip"></div>
+      <div class="caption-compose-row">
+        <input id="caption-text-input" class="editorial-input editorial-input--full" type="text" maxlength="220" placeholder="Escribe tu caption para Instagram…">
+        <button id="caption-exif-btn" class="pill-btn ratio-btn is-active" type="button">+ EXIF</button>
+      </div>
+      <div id="caption-exif-preview" class="diag-readout is-hidden"></div>
+    </section>
+
+    <!-- Barra táctil rápida: IA · Capas · Efectos · Encuadre · Nitidez · Mezcla · Fusión -->
+    <section id="quick-controls" class="quick-controls" aria-label="Ajustes rápidos">
+      <button id="ai-drawer-btn" class="pill-btn pill-btn--ai is-active" type="button">✦ IA Luz</button>
+      <button id="layers-drawer-btn" class="pill-btn" type="button">Capas</button>
+      <button id="fx-drawer-btn" class="pill-btn" type="button">✦ Efectos</button>
+      <button id="crop-drawer-btn" class="pill-btn pill-btn--crop" type="button">Encuadre</button>
+      <button id="sharp-drawer-btn" class="pill-btn" type="button">Nitidez</button>
+      <button id="blend-drawer-btn" class="pill-btn" type="button">Mezcla</button>
+      <button id="fusion-drawer-btn" class="pill-btn" type="button">Fusión</button>
+    </section>
+
+    <!-- Selector horizontal táctil de las 14 simulaciones -->
+    <section class="film-strip-wrap" aria-label="Simulaciones de película">
+      <div id="film-strip" class="film-strip"></div>
+    </section>
+
+    <!-- Acción principal -->
+    <footer class="action-bar">
+      <button id="quick-frame-btn" class="pill-btn action-pill" type="button" title="Marco Editorial EXIF opcional">Marco</button>
+      <button id="caption-toggle-btn" class="pill-btn action-pill" type="button" title="Generador de Caption opcional">Caption</button>
+      <button id="share-btn" class="btn-primary" type="button">
+        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12"></path>
+          <path d="M7.5 7.5L12 3l4.5 4.5"></path>
+          <path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"></path>
+        </svg>
+        <span id="share-btn-label">Compartir Redes HD / Guardar</span>
+      </button>
+      <button id="share-all-btn" class="btn-secondary is-hidden" type="button">Todas</button>
+    </footer>
+  </main>
+
+  <!-- PANTALLA DE EDICIÓN DE VÍDEO (PALEDOT GPU) -->
+  <main id="video-editor-screen" class="screen screen--editor screen--video is-hidden">
+    <header class="top-bar">
+      <div class="top-left">
+        <button id="video-home-btn" class="pill-btn pill-btn--ghost" type="button" aria-label="Volver al inicio">← Inicio</button>
+        <button id="add-videos-btn" class="pill-btn pill-btn--ghost" type="button" aria-label="Elegir otro vídeo">+ Vídeos</button>
+      </div>
+
+      <div class="evf-readout">
+        <span id="video-preset-readout" class="readout-film">TIDE MATTE</span>
+        <span id="video-counter" class="readout-counter is-hidden">1 / 1</span>
+      </div>
+
+      <div class="top-actions">
+        <button id="video-opt-drawer-btn" class="pill-btn pill-btn--accent" type="button">IA &amp; Óptica</button>
+      </div>
+    </header>
+
+    <!-- 3 selectores rápidos: Perfil Cámara · Formato · Velocidad -->
+    <section id="video-quick-bar" class="video-quick-bar" aria-label="Ajustes rápidos de vídeo">
+      <button id="video-profile-btn" class="pill-btn ratio-btn" type="button">Auto / PP Off</button>
+      <button id="video-format-btn" class="pill-btn ratio-btn" type="button">16:9 Orig</button>
+      <button id="video-speed-btn" class="pill-btn ratio-btn" type="button">1.0×</button>
+    </section>
+
+    <!-- Visor WebGL de vídeo -->
+    <section class="stage-area">
+      <div id="video-preview-wrapper" class="preview-wrapper">
+        <div class="stage-ticks" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <canvas id="video-preview-canvas" class="preview-canvas"></canvas>
+        <video id="video-source-el" playsinline webkit-playsinline preload="auto" crossorigin="anonymous" hidden></video>
+
+        <button id="video-play-btn" class="video-play-btn" type="button" aria-label="Reproducir o pausar">
+          <svg id="vid-icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M8 5.5v13l10.5-6.5z"></path>
+          </svg>
+          <svg id="vid-icon-pause" class="is-hidden" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="6.5" y="5" width="4" height="14" rx="1"></rect>
+            <rect x="13.5" y="5" width="4" height="14" rx="1"></rect>
+          </svg>
+        </button>
+
+        <div id="video-status-badge" class="ai-badge">CINE · AUTO · 1.0×</div>
+        <div id="video-original-badge" class="original-badge is-hidden">ANTES · ORIGINAL</div>
+        <div id="video-reframe-hint" class="compare-hint is-hidden">Arrastra ↔ para reencuadrar · Mantén pulsado para original</div>
+      </div>
+    </section>
+
+    <!-- Tira de clips si hay varios vídeos -->
+    <section id="video-clip-strip-wrap" class="thumb-strip-wrap is-hidden" aria-label="Vídeos cargados">
+      <div id="video-clip-strip" class="thumb-strip"></div>
+    </section>
+
+    <!-- Barra de progreso + Recorte Inicio/Fin arrastrables -->
+    <section id="video-timeline-wrap" class="video-timeline-wrap" aria-label="Recorte y reproducción">
+      <div class="video-time-row">
+        <span id="video-time-current" class="video-time-mono">00:00.0</span>
+        <span id="video-trim-duration" class="video-trim-badge">CLIP 00:00.0</span>
+        <span id="video-time-total" class="video-time-mono">00:00.0</span>
+      </div>
+      <div id="video-timeline" class="video-timeline">
+        <div class="video-timeline-track"></div>
+        <div id="video-trim-range" class="video-trim-range"></div>
+        <div id="video-progress-fill" class="video-progress-fill"></div>
+        <div id="video-playhead" class="video-playhead"></div>
+        <div id="trim-start-handle" class="trim-handle trim-handle--start" role="slider" aria-label="Inicio del clip">
+          <span class="trim-grip"></span>
+        </div>
+        <div id="trim-end-handle" class="trim-handle trim-handle--end" role="slider" aria-label="Fin del clip">
+          <span class="trim-grip"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel colapsable discreto IA & Óptica -->
+    <section id="video-opt-drawer" class="tool-drawer is-hidden" aria-label="IA y Óptica para vídeo">
+      <div class="drawer-row drawer-row--tools">
+        <div class="ratio-group">
+          <button id="vid-auto-btn" class="pill-btn pill-btn--accent" type="button">✦ IA Auto Balance</button>
+          <button id="vid-pop-btn" class="pill-btn ratio-btn" type="button">Relieve 3D Sujeto</button>
+          <button id="vid-orton-btn" class="pill-btn ratio-btn" type="button">Resplandor Orton</button>
+          <button id="vid-hdr-btn" class="pill-btn ratio-btn" type="button">HDR</button>
+          <button id="vid-dream-btn" class="pill-btn ratio-btn" type="button">Dream / Glow</button>
+          <button id="vid-ibis-btn" class="pill-btn ratio-btn" type="button">Estabilizador IBIS 6%</button>
+          <button id="vid-quality-btn" class="pill-btn ratio-btn" type="button">Calidad: Redes 1080p</button>
+        </div>
+      </div>
+      <div class="drawer-sliders">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Intensidad del look</span><span id="vid-intensity-val" class="slider-val">100%</span></span>
+          <input id="vid-intensity-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="100">
+        </label>
+      </div>
+    </section>
+
+    <!-- Tira horizontal de 12 estilos cinematográficos en vivo -->
+    <section class="film-strip-wrap" aria-label="Estilos cinematográficos">
+      <div id="video-film-strip" class="film-strip"></div>
+    </section>
+
+    <!-- Botón principal inferior -->
+    <footer class="action-bar">
+      <button id="video-export-btn" class="btn-primary" type="button">
+        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12"></path>
+          <path d="M7.5 7.5L12 3l4.5 4.5"></path>
+          <path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"></path>
+        </svg>
+        <span>Exportar y Compartir en Instagram</span>
+      </button>
+    </footer>
+  </main>
+
+  <!-- Overlay de procesamiento / exportación -->
+  <div id="export-overlay" class="overlay is-hidden" role="status" aria-live="polite">
+    <div class="overlay-card">
+      <div class="spinner"></div>
+      <p id="export-status" class="overlay-text">Procesando resolución completa…</p>
+      <div id="export-progress-wrap" class="export-progress-wrap is-hidden">
+        <div id="export-progress-bar" class="export-progress-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 1-toque si el gesto de iOS expiró durante export -->
+  <div id="ready-sheet" class="overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="ready-title">
+    <div class="ready-card">
+      <p id="ready-title" class="ready-title">Foto lista en máxima calidad</p>
+      <p id="ready-sub" class="ready-sub">Toca para abrir Instagram o guardar en tu galería.</p>
+      <button id="ready-share-btn" class="btn-primary" type="button">Abrir menú Compartir</button>
+      <button id="ready-download-btn" class="btn-sheet-ghost" type="button">Guardar archivo</button>
+      <button id="ready-close-btn" class="btn-sheet-cancel" type="button">Cancelar</button>
+    </div>
+  </div>
+
+  <!-- Toast discreto -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./raw_decoder.js"></script>
+  <script src="./webgl_engine.js"></script>
+  <script src="./inpaint_engine.js"></script>
+  <script src="./layer_compositor.js"></script>
+  <script src="./app.js"></script>
+  <script src="./video_webgl.js"></script>
+  <script src="./video_exporter.js"></script>
+  <script src="./video_app.js"></script>
+</body>
+</html>

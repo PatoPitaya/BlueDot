@@ -1,0 +1,3462 @@
+/**
+ * PaleDot — The Pale Blue Dot · Mobile Controller & PWA Logic
+ * Supports:
+ * - Non-destructive Multi-Layer Editing ("Capas": adjustment & image layers, blend modes, opacity, masks)
+ * - Combinable Dual AI ("✦ IA Luz" + "☾ IA Dark") with independent 0-100% sliders + Color / Panchromatic B&W (0-180%)
+ * - Two-Image Fusion ("Fusión": Sujeto Nítido, Estelas, Suave, Oscuro) for motion + sharp subject composites
+ * - Sony A7R III (.ARW) & RAW decoding + EXIF ISO/Shutter reading (plus JPG/PNG)
+ * - Automatic Noise & Sharpness / Motion-Blur Detection + Paint-to-Sharpen "Súper-Nitidez" Brush
+ * - Pinch-to-zoom (1.0x-3.0x), drag pan, manual straighten (-15°..+15°), & Orig / 4:5 V / 5:4 H crops
+ * - Dual-filter combining + continuous 0-100% manual opacity sliders
+ * - Full-res 42.4 MP JPEG / Master PNG export & native Web Share API
+ */
+(function () {
+  'use strict';
+
+  const PRESETS = window.FILM_PRESETS || [];
+  const DEFAULT_PRESET_ID = 'tide-matte';
+  const DEFAULT_INTENSITY = 1.0;
+
+  const CROP_MODES = {
+    original: { id: 'original', label: 'Orig', suffix: '' },
+    '4:5':    { id: '4:5',      label: '4:5 V', suffix: '_4x5V' },
+    '5:4':    { id: '5:4',      label: '5:4 H', suffix: '_5x4H' }
+  };
+
+  // DOM References
+  const fileInput           = document.getElementById('file-input');
+  const fusionFileInput     = document.getElementById('fusion-file-input');
+  const layerImageInput     = document.getElementById('layer-image-input');
+  const customLogoInput     = document.getElementById('custom-logo-input');
+  const welcomeScreen       = document.getElementById('welcome-screen');
+  const editorScreen        = document.getElementById('editor-screen');
+  const choosePhotosBtn     = document.getElementById('choose-photos-btn');
+  const ftpWatchBtn         = document.getElementById('ftp-watch-btn');
+  const ftpWatchLabel       = document.getElementById('ftp-watch-label');
+  const ftpWatchDot         = document.getElementById('ftp-watch-dot');
+  const photoHomeBtn        = document.getElementById('photo-home-btn');
+  const addPhotosBtn        = document.getElementById('add-photos-btn');
+  const presetReadout       = document.getElementById('preset-readout');
+  const photoCounter        = document.getElementById('photo-counter');
+  const applyAllBtn         = document.getElementById('apply-all-btn');
+  const previewWrapper      = document.getElementById('preview-wrapper');
+  const editorialFrameStage = document.getElementById('editorial-frame-stage');
+  const editorialTopMeta    = document.getElementById('editorial-top-meta');
+  const editorialDateOut    = document.getElementById('editorial-date-out');
+  const editorialTitleOut   = document.getElementById('editorial-title-out');
+  const editorialPhotoSlot  = document.getElementById('editorial-photo-slot');
+  const editorialStampCanvas = document.getElementById('editorial-stamp-canvas');
+  const editorialBotMeta    = document.getElementById('editorial-bot-meta');
+  const editorialGearOut    = document.getElementById('editorial-gear-out');
+  const editorialParamsOut  = document.getElementById('editorial-params-out');
+  const layerCompositeCanvas = document.getElementById('layer-composite-canvas');
+  const previewCanvas       = document.getElementById('preview-canvas');
+  const cropGrid            = document.getElementById('crop-grid');
+  const aiBadge             = document.getElementById('ai-badge');
+  const originalBadge       = document.getElementById('original-badge');
+  const compareHint         = document.getElementById('compare-hint');
+  const aiSuggestionBar     = document.getElementById('ai-suggestion-bar');
+  const aiSugText           = document.getElementById('ai-sug-text');
+  const aiSugApply          = document.getElementById('ai-sug-apply');
+  const aiSugNext           = document.getElementById('ai-sug-next');
+  const aiSugClose          = document.getElementById('ai-sug-close');
+  const thumbStripWrap      = document.getElementById('thumb-strip-wrap');
+  const thumbStrip          = document.getElementById('thumb-strip');
+  const aiDrawer            = document.getElementById('ai-drawer');
+  const aiAutoBtn           = document.getElementById('ai-auto-btn');
+  const aiLightBtn          = document.getElementById('ai-light-btn');
+  const aiDarkBtn           = document.getElementById('ai-dark-btn');
+  const aiOffBtn            = document.getElementById('ai-off-btn');
+  const bwToggleBtn         = document.getElementById('bw-toggle-btn');
+  const aiLightVal          = document.getElementById('ai-light-val');
+  const aiLightSlider       = document.getElementById('ai-light-slider');
+  const aiDarkVal           = document.getElementById('ai-dark-val');
+  const aiDarkSlider        = document.getElementById('ai-dark-slider');
+  const colorVal            = document.getElementById('color-val');
+  const colorSlider         = document.getElementById('color-slider');
+  const subjectPopVal       = document.getElementById('subject-pop-val');
+  const subjectPopSlider    = document.getElementById('subject-pop-slider');
+  const skyDramaVal         = document.getElementById('sky-drama-val');
+  const skyDramaSlider      = document.getElementById('sky-drama-slider');
+  const ortonGlowVal        = document.getElementById('orton-glow-val');
+  const ortonGlowSlider     = document.getElementById('orton-glow-slider');
+  const cropDrawer          = document.getElementById('crop-drawer');
+  const ratioOrigBtn        = document.getElementById('ratio-orig-btn');
+  const ratio45Btn          = document.getElementById('ratio-45-btn');
+  const ratio54Btn          = document.getElementById('ratio-54-btn');
+  const cropResetBtn        = document.getElementById('crop-reset-btn');
+  const exportSocialBtn     = document.getElementById('export-social-btn');
+  const exportOrigBtn       = document.getElementById('export-orig-btn');
+  const exportPngBtn        = document.getElementById('export-png-btn');
+  const frameToggleBtn      = document.getElementById('frame-toggle-btn');
+  const stampToggleBtn      = document.getElementById('stamp-toggle-btn');
+  const stampLogoBtn        = document.getElementById('stamp-logo-btn');
+  const stampLogoResetBtn   = document.getElementById('stamp-logo-reset-btn');
+  const frameOptionsRow     = document.getElementById('frame-options-row');
+  const frameIvoryBtn       = document.getElementById('frame-ivory-btn');
+  const frameGraphiteBtn    = document.getElementById('frame-graphite-btn');
+  const frameTitleInput     = document.getElementById('frame-title-input');
+  const zoomVal             = document.getElementById('zoom-val');
+  const zoomSlider          = document.getElementById('zoom-slider');
+  const angleVal            = document.getElementById('angle-val');
+  const angleSlider         = document.getElementById('angle-slider');
+  const blendDrawer         = document.getElementById('blend-drawer');
+  const primaryNameVal      = document.getElementById('primary-name-val');
+  const opacityVal          = document.getElementById('opacity-val');
+  const opacitySlider       = document.getElementById('opacity-slider');
+  const blendStrip          = document.getElementById('blend-strip');
+  const secondarySliderWrap = document.getElementById('secondary-slider-wrap');
+  const secondaryNameVal    = document.getElementById('secondary-name-val');
+  const opacity2Val         = document.getElementById('opacity2-val');
+  const opacity2Slider      = document.getElementById('opacity2-slider');
+  const sharpDrawer         = document.getElementById('sharp-drawer');
+  const diagReadout         = document.getElementById('diag-readout');
+  const brushPaintBtn       = document.getElementById('brush-paint-btn');
+  const brushEraseBtn       = document.getElementById('brush-erase-btn');
+  const brushAllBtn         = document.getElementById('brush-all-btn');
+  const brushClearBtn       = document.getElementById('brush-clear-btn');
+  const sharpVal            = document.getElementById('sharp-val');
+  const sharpSlider         = document.getElementById('sharp-slider');
+  const deblurVal           = document.getElementById('deblur-val');
+  const deblurSlider        = document.getElementById('deblur-slider');
+  const denoiseVal          = document.getElementById('denoise-val');
+  const denoiseSlider       = document.getElementById('denoise-slider');
+  const fusionDrawer        = document.getElementById('fusion-drawer');
+  const fusionAddBtn        = document.getElementById('fusion-add-btn');
+  const fusionSourceStrip   = document.getElementById('fusion-source-strip');
+  const fusionClearBtn      = document.getElementById('fusion-clear-btn');
+  const fusionModeSharp     = document.getElementById('fusion-mode-sharp');
+  const fusionModeScreen    = document.getElementById('fusion-mode-screen');
+  const fusionModeMix       = document.getElementById('fusion-mode-mix');
+  const fusionModeDark      = document.getElementById('fusion-mode-dark');
+  const fusionVal           = document.getElementById('fusion-val');
+  const fusionSlider        = document.getElementById('fusion-slider');
+  const aiDrawerBtn         = document.getElementById('ai-drawer-btn');
+  const fxDrawerBtn         = document.getElementById('fx-drawer-btn');
+  const fxDrawer            = document.getElementById('fx-drawer');
+  const fxModeStrip         = document.getElementById('fx-mode-strip');
+  const fxAiBtn             = document.getElementById('fx-ai-btn');
+  const fxSliderPanel       = document.getElementById('fx-slider-panel');
+  const fxAmountLabel       = document.getElementById('fx-amount-label');
+  const fxAmountVal         = document.getElementById('fx-amount-val');
+  const fxAmountSlider      = document.getElementById('fx-amount-slider');
+  const fxResetBtn          = document.getElementById('fx-reset-btn');
+  const fxExtraRow          = document.getElementById('fx-extra-row');
+  const fxAngleWrap         = document.getElementById('fx-angle-wrap');
+  const fxAngleVal          = document.getElementById('fx-angle-val');
+  const fxAngleSlider       = document.getElementById('fx-angle-slider');
+  const fxDoubleFusionBtn   = document.getElementById('fx-double-fusion-btn');
+  const fxErasePanel        = document.getElementById('fx-erase-panel');
+  const eraseOverlayCanvas  = document.getElementById('erase-overlay-canvas');
+  const erasePaintBtn       = document.getElementById('erase-paint-btn');
+  const eraseUndoBtn        = document.getElementById('erase-undo-btn');
+  const eraseClearBtn       = document.getElementById('erase-clear-btn');
+  const eraseCountBadge     = document.getElementById('erase-count-badge');
+  const eraseSizeVal        = document.getElementById('erase-size-val');
+  const eraseSizeSlider     = document.getElementById('erase-size-slider');
+  const cropDrawerBtn       = document.getElementById('crop-drawer-btn');
+  const sharpDrawerBtn      = document.getElementById('sharp-drawer-btn');
+  const blendDrawerBtn      = document.getElementById('blend-drawer-btn');
+  const fusionDrawerBtn     = document.getElementById('fusion-drawer-btn');
+  const layersDrawerBtn     = document.getElementById('layers-drawer-btn');
+  const layersDrawer        = document.getElementById('layers-drawer');
+  const layersList          = document.getElementById('layers-list');
+  const layerAddAdjBtn      = document.getElementById('layer-add-adj-btn');
+  const layerAddImgBtn      = document.getElementById('layer-add-img-btn');
+  const layerDupBtn         = document.getElementById('layer-dup-btn');
+  const layerUpBtn          = document.getElementById('layer-up-btn');
+  const layerDownBtn        = document.getElementById('layer-down-btn');
+  const layerDelBtn         = document.getElementById('layer-del-btn');
+  const layerBlendBtn       = document.getElementById('layer-blend-btn');
+  const layerMaskPaintBtn   = document.getElementById('layer-mask-paint-btn');
+  const layerMaskClearBtn   = document.getElementById('layer-mask-clear-btn');
+  const layerOpacitySlider  = document.getElementById('layer-opacity-slider');
+  const layerOpacityVal     = document.getElementById('layer-opacity-val');
+  const captionDrawer       = document.getElementById('caption-drawer');
+  const capCatNature        = document.getElementById('cap-cat-nature');
+  const capCatMinimal       = document.getElementById('cap-cat-minimal');
+  const capCatLight         = document.getElementById('cap-cat-light');
+  const capCatCustom        = document.getElementById('cap-cat-custom');
+  const captionOffBtn       = document.getElementById('caption-off-btn');
+  const captionPhrasesStrip = document.getElementById('caption-phrases-strip');
+  const captionTextInput    = document.getElementById('caption-text-input');
+  const captionExifBtn      = document.getElementById('caption-exif-btn');
+  const captionExifPreview  = document.getElementById('caption-exif-preview');
+  const quickFrameBtn       = document.getElementById('quick-frame-btn');
+  const captionToggleBtn    = document.getElementById('caption-toggle-btn');
+  const filmStrip           = document.getElementById('film-strip');
+  const shareBtn            = document.getElementById('share-btn');
+  const shareBtnLabel       = document.getElementById('share-btn-label');
+  const shareAllBtn         = document.getElementById('share-all-btn');
+  const exportOverlay       = document.getElementById('export-overlay');
+  const exportStatus        = document.getElementById('export-status');
+  const exportProgressWrap  = document.getElementById('export-progress-wrap');
+  const exportProgressBar   = document.getElementById('export-progress-bar');
+  const readySheet          = document.getElementById('ready-sheet');
+  const readyTitle          = document.getElementById('ready-title');
+  const readySub            = document.getElementById('ready-sub');
+  const readyShareBtn       = document.getElementById('ready-share-btn');
+  const readyDownloadBtn    = document.getElementById('ready-download-btn');
+  const readyCloseBtn       = document.getElementById('ready-close-btn');
+  const toastEl             = document.getElementById('toast');
+
+  // App State
+  const CUSTOM_LOGO_STORAGE_KEY = 'paledot_custom_logo_v1';
+  let customLogoImg = null;
+  let customLogoDataUrl = '';
+  let captionEnabled = false; // Opcional: DESACTIVADO por defecto
+  let captionCategory = 'nature';
+  let captionPhraseIdx = 0;
+  let captionIncludeExif = true;
+  let captionCustomText = '';
+  let ftpWatchDirHandle = null;
+  let ftpWatchTimer = null;
+  let ftpSeenFiles = new Map();
+  let ftpPollBusy = false;
+
+  let engine = null;
+  let photos = [];
+  let activeIndex = -1;
+  let isComparing = false;
+  let openDrawer = null; // null | 'ai' | 'fx' | 'crop' | 'sharp' | 'blend' | 'fusion' | 'layers' | 'caption'
+  let brushMode = null;  // null | 'paint' | 'erase'
+  let layerMaskBrushActive = false;
+  let layerMaskTint = 0.0;
+  let activeFxTab = 'glow';
+  let eraseBrushActive = true;
+  let eraseBrushSize = 35;
+  let activeErasePoints = [];
+  let showMaskTint = 0.0;
+  let hintShownOnce = false;
+  let toastTimer = null;
+  let pendingShareFiles = null;
+  let activeLoadToken = 0;
+  let exportProfile = 'social'; // 'social' | 'original'
+
+  // Multi-touch Gesture & Brush State
+  const activePointers = new Map();
+  let gestureMode = 'idle'; // 'idle' | 'pending' | 'pan' | 'pinch' | 'compare' | 'brush'
+  let compareTimer = null;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let dragStartOffX = 0;
+  let dragStartOffY = 0;
+  let pinchStartDist = 0;
+  let pinchStartZoom = 1.0;
+  let lastBrushX = null;
+  let lastBrushY = null;
+  let lastTransform = {
+    canPanX: false,
+    canPanY: false,
+    uvCenter: [0.5, 0.5],
+    uvAxisX: [1.0, 0.0],
+    uvAxisY: [0.0, 1.0]
+  };
+
+  const presetById = {};
+  PRESETS.forEach((p) => {
+    presetById[p.id] = p;
+  });
+
+  function showToast(msg, duration) {
+    if (toastTimer) clearTimeout(toastTimer);
+    toastEl.textContent = msg;
+    toastEl.classList.add('is-visible');
+    toastTimer = setTimeout(() => {
+      toastEl.classList.remove('is-visible');
+    }, duration || 2500);
+  }
+
+  function setExportProgress(pct) {
+    if (!exportProgressWrap || !exportProgressBar) return;
+    if (typeof pct === 'number' && !Number.isNaN(pct)) {
+      exportProgressWrap.classList.remove('is-hidden');
+      exportProgressBar.style.width = `${Math.max(0, Math.min(100, pct)).toFixed(1)}%`;
+    } else {
+      exportProgressWrap.classList.add('is-hidden');
+      exportProgressBar.style.width = '0%';
+    }
+  }
+
+  function setBusy(busy, message, showProgress) {
+    if (busy) {
+      exportStatus.textContent = message || 'Procesando…';
+      setExportProgress(showProgress ? 0 : null);
+      exportOverlay.classList.remove('is-hidden');
+      shareBtn.disabled = true;
+      shareAllBtn.disabled = true;
+    } else {
+      exportOverlay.classList.add('is-hidden');
+      setExportProgress(null);
+      shareBtn.disabled = false;
+      shareAllBtn.disabled = false;
+    }
+  }
+
+  function loadImageFromBlobOrFile(blobOrFile) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(blobOrFile);
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => resolve({ img, revoke: () => URL.revokeObjectURL(url) });
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('No se pudo leer la imagen seleccionada.'));
+      };
+      img.src = url;
+    });
+  }
+
+  async function loadPhotoImage(photo) {
+    if (photo.decodedBlob) {
+      return loadImageFromBlobOrFile(photo.decodedBlob);
+    }
+    if (window.PaleDotRaw && window.PaleDotRaw.isRawFile(photo.file)) {
+      const res = await window.PaleDotRaw.decodeRawFile(photo.file);
+      photo.isRaw = true;
+      photo.rawMode = res.rawMode;
+      photo.exif = res.exif;
+      photo.decodedBlob = res.blob;
+      return { img: res.img, revoke: res.revoke };
+    }
+    if (!photo.exif && window.PaleDotRaw) {
+      try {
+        const headBuf = await photo.file.slice(0, 262144).arrayBuffer();
+        photo.exif = window.PaleDotRaw.parseJpegExif(headBuf);
+      } catch (_) {}
+    }
+    return loadImageFromBlobOrFile(photo.file);
+  }
+
+  async function loadFusionImage(photo) {
+    if (!photo.fusionFile) return null;
+    if (photo.fusionDecodedBlob) {
+      return loadImageFromBlobOrFile(photo.fusionDecodedBlob);
+    }
+    if (window.PaleDotRaw && window.PaleDotRaw.isRawFile(photo.fusionFile)) {
+      const res = await window.PaleDotRaw.decodeRawFile(photo.fusionFile);
+      photo.fusionDecodedBlob = res.blob;
+      return { img: res.img, revoke: res.revoke };
+    }
+    return loadImageFromBlobOrFile(photo.fusionFile);
+  }
+
+  function createSquareThumbUrl(img, size) {
+    const dim = size || 96;
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    const crop = Math.min(natW, natH);
+    const sx = ((natW - crop) * 0.5) | 0;
+    const sy = ((natH - crop) * 0.5) | 0;
+
+    const c = document.createElement('canvas');
+    c.width = dim;
+    c.height = dim;
+    const ctx = c.getContext('2d', { alpha: false });
+    ctx.drawImage(img, sx, sy, crop, crop, 0, 0, dim, dim);
+    const dataUrl = c.toDataURL('image/jpeg', 0.78);
+    c.width = 0;
+    c.height = 0;
+    return dataUrl;
+  }
+
+  function buildOutputFilename(photo) {
+    const base = (photo.name || 'foto').replace(/\.[^/.]+$/, '');
+    const p1 = presetById[photo.presetId] || PRESETS[0];
+    const p2 = photo.preset2Id ? presetById[photo.preset2Id] : null;
+    const mixTag = p2 && photo.intensity2 > 0.01 ? `+${p2.slug}` : '';
+    const lightOn = photo.aiLightStrength > 0.01;
+    const darkOn = photo.aiDarkStrength > 0.01;
+    const aiTag = (lightOn && darkOn) ? '_LuzDark' : (darkOn ? '_Dark' : '');
+    const bwTag = photo.colorSat <= 0.02 ? '_BN' : '';
+    const fusTag = photo.fusionFile && photo.fusionMode > 0 ? '_Fusion' : '';
+    const frameTag = photo.frameEnabled ? '_Marco' : '';
+    const modeInfo = CROP_MODES[photo.cropMode] || CROP_MODES.original;
+    const expTag = exportProfile === 'png'
+      ? '_Master.png'
+      : (exportProfile === 'original' ? '_Full42MP.jpg' : '_RedesHD.jpg');
+    return `${base}_PaleDot_${p1.slug}${mixTag}${aiTag}${bwTag}${fusTag}${frameTag}${modeInfo.suffix}${expTag}`;
+  }
+
+  function triggerDownload(file) {
+    const url = URL.createObjectURL(file);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  function ensureCropOffsetForMode(photo, mode) {
+    if (!photo.cropOffsets) photo.cropOffsets = {};
+    if (!photo.cropOffsets[mode]) {
+      if (mode !== 'original' && photo.aiProfile && photo.aiProfile.natW && photo.aiProfile.natH) {
+        photo.cropOffsets[mode] = window.PaleDotEngine.computeSmartOffsetForCrop(
+          photo.aiProfile.natW,
+          photo.aiProfile.natH,
+          mode,
+          photo.aiProfile.subjectX,
+          photo.aiProfile.subjectY,
+          photo.aiProfile.portraitMode > 0
+        );
+      } else {
+        photo.cropOffsets[mode] = { x: 0, y: 0 };
+      }
+    }
+    return photo.cropOffsets[mode];
+  }
+
+  function ensureMaskCanvas(photo) {
+    if (!photo.maskCanvas) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, 512, 512);
+      photo.maskCanvas = c;
+    }
+    return photo.maskCanvas;
+  }
+
+  // ---------- Film Strip, Blend Strip & Fusion Source Strip UI ----------
+
+  const filmCardRefs = {};
+  const blendChipRefs = {};
+
+  function buildFilmStrip() {
+    filmStrip.innerHTML = '';
+    PRESETS.forEach((preset) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'film-card';
+      btn.dataset.presetId = preset.id;
+
+      const box = document.createElement('div');
+      box.className = 'film-thumb-box';
+
+      const img = document.createElement('img');
+      img.className = 'film-thumb-img';
+      img.alt = preset.name;
+
+      const bar = document.createElement('span');
+      bar.className = 'film-accent-bar';
+      bar.style.backgroundColor = preset.color;
+
+      box.appendChild(img);
+      box.appendChild(bar);
+
+      const label = document.createElement('span');
+      label.className = 'film-label';
+      label.textContent = preset.shortName;
+
+      btn.appendChild(box);
+      btn.appendChild(label);
+
+      btn.addEventListener('click', () => selectPreset(preset.id));
+
+      filmStrip.appendChild(btn);
+      filmCardRefs[preset.id] = { btn, img };
+    });
+  }
+
+  function buildBlendStrip() {
+    blendStrip.innerHTML = '';
+    const noneBtn = document.createElement('button');
+    noneBtn.type = 'button';
+    noneBtn.className = 'blend-chip is-active';
+    noneBtn.textContent = 'Ninguno';
+    noneBtn.addEventListener('click', () => selectSecondPreset(null));
+    blendStrip.appendChild(noneBtn);
+    blendChipRefs['none'] = noneBtn;
+
+    PRESETS.forEach((preset) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'blend-chip';
+      chip.textContent = preset.shortName;
+      chip.addEventListener('click', () => selectSecondPreset(preset.id));
+      blendStrip.appendChild(chip);
+      blendChipRefs[preset.id] = chip;
+    });
+  }
+
+  function renderFusionSourceStrip() {
+    const current = photos[activeIndex];
+    fusionSourceStrip.innerHTML = '';
+    if (!current) return;
+
+    if (current.fusionLabel && current.fusionSourceId === 'custom') {
+      const customChip = document.createElement('span');
+      customChip.className = 'blend-chip is-active';
+      customChip.textContent = current.fusionLabel;
+      fusionSourceStrip.appendChild(customChip);
+    }
+
+    photos.forEach((other, idx) => {
+      if (idx === activeIndex) return;
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      const isSel = current.fusionSourceId === other.id;
+      chip.className = 'blend-chip' + (isSel ? ' is-active' : '');
+      chip.textContent = `Foto ${idx + 1}`;
+      chip.addEventListener('click', () => selectBatchFusionPhoto(other));
+      fusionSourceStrip.appendChild(chip);
+    });
+  }
+
+  function updateFilmStripSelection(presetId) {
+    PRESETS.forEach((preset) => {
+      const ref = filmCardRefs[preset.id];
+      if (!ref) return;
+      ref.btn.classList.toggle('is-active', preset.id === presetId);
+    });
+  }
+
+  function updateBlendSelection(preset2Id) {
+    blendChipRefs['none'].classList.toggle('is-active', !preset2Id);
+    PRESETS.forEach((preset) => {
+      const chip = blendChipRefs[preset.id];
+      if (chip) chip.classList.toggle('is-active', preset.id === preset2Id);
+    });
+  }
+
+  function updateFilmStripThumbs(thumbMap) {
+    PRESETS.forEach((preset) => {
+      const ref = filmCardRefs[preset.id];
+      if (ref && thumbMap[preset.id]) {
+        ref.img.src = thumbMap[preset.id];
+      }
+    });
+  }
+
+  // ---------- Thumbnail Strip UI (Multi-Photo) ----------
+
+  function renderThumbStrip() {
+    const multi = photos.length > 1;
+    thumbStripWrap.classList.toggle('is-hidden', !multi);
+    applyAllBtn.classList.toggle('is-hidden', !multi);
+    photoCounter.classList.toggle('is-hidden', !multi);
+    shareAllBtn.classList.toggle('is-hidden', !multi);
+
+    if (multi) {
+      shareAllBtn.textContent = `Todas (${photos.length})`;
+      photoCounter.textContent = `${activeIndex + 1} / ${photos.length}`;
+    }
+
+    thumbStrip.innerHTML = '';
+    if (!multi) return;
+
+    photos.forEach((photo, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'photo-thumb' + (idx === activeIndex ? ' is-active' : '');
+      btn.setAttribute('aria-label', `Foto ${idx + 1}`);
+
+      const img = document.createElement('img');
+      img.src = photo.thumbUrl;
+      img.alt = '';
+
+      const dot = document.createElement('span');
+      dot.className = 'photo-thumb-dot';
+      const preset = presetById[photo.presetId] || PRESETS[0];
+      dot.style.backgroundColor = preset.color;
+
+      btn.appendChild(img);
+      btn.appendChild(dot);
+
+      btn.addEventListener('click', () => {
+        if (idx !== activeIndex) {
+          selectPhoto(idx);
+        }
+      });
+
+      thumbStrip.appendChild(btn);
+    });
+  }
+
+  function refreshThumbStripDots() {
+    const buttons = thumbStrip.querySelectorAll('.photo-thumb');
+    buttons.forEach((btn, idx) => {
+      const photo = photos[idx];
+      if (!photo) return;
+      btn.classList.toggle('is-active', idx === activeIndex);
+      const dot = btn.querySelector('.photo-thumb-dot');
+      const preset = presetById[photo.presetId] || PRESETS[0];
+      if (dot) dot.style.backgroundColor = preset.color;
+    });
+    if (photos.length > 1) {
+      photoCounter.textContent = `${activeIndex + 1} / ${photos.length}`;
+    }
+  }
+
+  // ---------- Drawers & Controls Sync ----------
+
+  const FX_MODES = {
+    glow:       { key: 'fxGlow',       label: 'Glow (Pro-Mist)' },
+    motionBlur: { key: 'fxMotionBlur', label: 'Motion Blur' },
+    hdr:        { key: 'fxHdr',        label: 'HDR Dinámico' },
+    film:       { key: 'fxFilm',       label: 'Modo Film 35mm' },
+    grain:      { key: 'fxGrain',      label: 'Grain Manual' },
+    dream:      { key: 'fxDream',      label: 'Dreaming Pastel' },
+    orton:      { key: 'ortonGlow',    label: 'Orton Pictórico' },
+    gaussian:   { key: 'fxGaussian',   label: 'Gaussian Blur' },
+    doubleExp:  { key: 'fxDoubleExp',  label: 'Double Exposure' }
+  };
+
+  function setDrawer(name) {
+    openDrawer = openDrawer === name ? null : name;
+    aiDrawer.classList.toggle('is-hidden', openDrawer !== 'ai');
+    fxDrawer.classList.toggle('is-hidden', openDrawer !== 'fx');
+    cropDrawer.classList.toggle('is-hidden', openDrawer !== 'crop');
+    sharpDrawer.classList.toggle('is-hidden', openDrawer !== 'sharp');
+    blendDrawer.classList.toggle('is-hidden', openDrawer !== 'blend');
+    fusionDrawer.classList.toggle('is-hidden', openDrawer !== 'fusion');
+    if (layersDrawer) layersDrawer.classList.toggle('is-hidden', openDrawer !== 'layers');
+    if (captionDrawer) captionDrawer.classList.toggle('is-hidden', openDrawer !== 'caption');
+
+    aiDrawerBtn.classList.toggle('is-open', openDrawer === 'ai');
+    fxDrawerBtn.classList.toggle('is-open', openDrawer === 'fx');
+    cropDrawerBtn.classList.toggle('is-open', openDrawer === 'crop');
+    sharpDrawerBtn.classList.toggle('is-open', openDrawer === 'sharp');
+    blendDrawerBtn.classList.toggle('is-open', openDrawer === 'blend');
+    fusionDrawerBtn.classList.toggle('is-open', openDrawer === 'fusion');
+    if (layersDrawerBtn) layersDrawerBtn.classList.toggle('is-open', openDrawer === 'layers');
+    if (captionToggleBtn) captionToggleBtn.classList.toggle('is-open', openDrawer === 'caption');
+
+    if (openDrawer === 'sharp') {
+      brushMode = brushMode || 'paint';
+    } else {
+      brushMode = null;
+    }
+    if (openDrawer !== 'layers') {
+      layerMaskBrushActive = false;
+      layerMaskTint = 0.0;
+    }
+    if (openDrawer === 'fusion') {
+      renderFusionSourceStrip();
+    }
+    if (openDrawer === 'layers') {
+      renderLayersUI();
+    }
+    if (openDrawer === 'caption') {
+      renderCaptionDrawerUI();
+    }
+    updateHeaderControls();
+    requestAnimationFrame(() => syncEditorialStage());
+  }
+
+  function ensureEngine() {
+    if (!engine) {
+      engine = new window.PaleDotEngine(previewCanvas);
+      engine.setContextCallbacks(
+        () => showToast('Liberando memoria GPU móvil…', 2200),
+        () => {
+          if (activeIndex >= 0 && photos[activeIndex]) {
+            selectPhoto(activeIndex);
+          }
+        }
+      );
+    }
+    return engine;
+  }
+
+  function disposePhotoList(oldList) {
+    if (!oldList || !oldList.length) return;
+    for (let i = 0; i < oldList.length; i++) {
+      const p = oldList[i];
+      if (p.maskCanvas) {
+        p.maskCanvas.width = 0;
+        p.maskCanvas.height = 0;
+        p.maskCanvas = null;
+      }
+      if (p.layers && p.layers.length) {
+        for (let j = 0; j < p.layers.length; j++) {
+          const l = p.layers[j];
+          if (l.maskCanvas) {
+            l.maskCanvas.width = 0;
+            l.maskCanvas.height = 0;
+            l.maskCanvas = null;
+          }
+          l.imageEl = null;
+          if (typeof l.imageRevoke === 'function') {
+            try { l.imageRevoke(); } catch (_) {}
+            l.imageRevoke = null;
+          }
+          l.imageFile = null;
+          l.imageDecodedBlob = null;
+        }
+        p.layers = null;
+      }
+      p.decodedBlob = null;
+      p.fusionDecodedBlob = null;
+      p.aiProfile = null;
+      p.file = null;
+    }
+    if (engine) {
+      engine.releasePreviewResources();
+    }
+  }
+
+  function updateHeaderControls() {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+
+    const p1 = presetById[photo.presetId] || PRESETS[0];
+    const p2 = photo.preset2Id ? presetById[photo.preset2Id] : null;
+    const pct1 = Math.round(photo.intensity * 100);
+    const pct2 = Math.round(photo.intensity2 * 100);
+
+    presetReadout.textContent = p2 && pct2 > 0
+      ? `${p1.shortName.toUpperCase()} + ${p2.shortName.toUpperCase()}`
+      : p1.name.toUpperCase();
+
+    // Combinable Dual AI (✦ IA Luz + ☾ IA Dark) & Color Controls Sync
+    const lightPct = Math.round(photo.aiLightStrength * 100);
+    const darkPct = Math.round(photo.aiDarkStrength * 100);
+    aiDrawerBtn.classList.remove('pill-btn--ai', 'pill-btn--dark', 'pill-btn--dual', 'is-active');
+    if (lightPct > 0 && darkPct > 0) {
+      aiDrawerBtn.classList.add('pill-btn--dual', 'is-active');
+      aiDrawerBtn.textContent = `✦☾ ${lightPct}/${darkPct}`;
+    } else if (darkPct > 0) {
+      aiDrawerBtn.classList.add('pill-btn--dark', 'is-active');
+      aiDrawerBtn.textContent = darkPct < 100 ? `☾ Dark ${darkPct}%` : '☾ IA Dark';
+    } else if (lightPct > 0) {
+      aiDrawerBtn.classList.add('pill-btn--ai', 'is-active');
+      aiDrawerBtn.textContent = lightPct < 100 ? `✦ Luz ${lightPct}%` : '✦ IA Luz';
+    } else {
+      aiDrawerBtn.classList.add('pill-btn--ai');
+      aiDrawerBtn.textContent = 'IA: OFF';
+    }
+
+    aiLightBtn.classList.toggle('is-active', lightPct > 0);
+    aiDarkBtn.classList.toggle('is-active', darkPct > 0);
+    aiOffBtn.classList.toggle('is-active', lightPct === 0 && darkPct === 0);
+
+    aiLightSlider.value = String(lightPct);
+    aiLightVal.textContent = `${lightPct}%`;
+    aiDarkSlider.value = String(darkPct);
+    aiDarkVal.textContent = `${darkPct}%`;
+
+    const cPct = Math.round(photo.colorSat * 100);
+    colorSlider.value = String(cPct);
+    colorVal.textContent = cPct === 0 ? 'B&N' : `${cPct}%`;
+    bwToggleBtn.classList.toggle('is-active', cPct === 0);
+
+    const popPct = Math.round((photo.subjectPop || 0) * 100);
+    subjectPopSlider.value = String(popPct);
+    subjectPopVal.textContent = `${popPct}%`;
+
+    const skyPct = Math.round((photo.skyDrama || 0) * 100);
+    skyDramaSlider.value = String(skyPct);
+    skyDramaVal.textContent = `${skyPct}%`;
+
+    const ortonPct = Math.round((photo.ortonGlow || 0) * 100);
+    ortonGlowSlider.value = String(ortonPct);
+    ortonGlowVal.textContent = `${ortonPct}%`;
+
+    if ((lightPct > 0 || darkPct > 0) && photo.aiProfile && !isComparing) {
+      const rawPrefix = photo.isRaw ? `${photo.rawMode} · ` : '';
+      let baseSummary;
+      if (lightPct > 0 && darkPct > 0) {
+        baseSummary = `IA LUZ ${lightPct}% + DARK ${darkPct}% · ${photo.aiProfile.genreLabel.toUpperCase()}`;
+      } else if (darkPct > 0) {
+        baseSummary = photo.aiProfile.darkSummary;
+      } else {
+        baseSummary = photo.aiProfile.summary;
+      }
+      aiBadge.textContent = rawPrefix + baseSummary;
+      aiBadge.classList.remove('is-hidden');
+    } else {
+      aiBadge.classList.add('is-hidden');
+    }
+
+    // AI Creative Suggestion Bar (adapts to Luz / Dark / Combined mode)
+    const useDarkSugs = darkPct > lightPct;
+    const sugs = photo.aiProfile
+      ? (useDarkSugs ? photo.aiProfile.darkSuggestions : photo.aiProfile.suggestions)
+      : null;
+    if ((lightPct > 0 || darkPct > 0) && sugs && sugs.length && !photo.sugDismissed && !isComparing && !openDrawer) {
+      const sug = sugs[photo.sugIndex % sugs.length];
+      aiSugText.textContent = (useDarkSugs ? '☾ ' : '✦ ') + sug.title;
+      aiSuggestionBar.classList.remove('is-hidden');
+    } else {
+      aiSuggestionBar.classList.add('is-hidden');
+    }
+
+    // Crop, Editorial Frame, Sello PaleDot & Caption Sync
+    const isModifiedCrop = photo.cropMode !== 'original' || photo.zoom > 1.01 || Math.abs(photo.angle) > 0.05 || !!photo.frameEnabled;
+    cropDrawerBtn.classList.toggle('is-active', isModifiedCrop);
+    if (photo.cropMode !== 'original') {
+      const m = CROP_MODES[photo.cropMode];
+      cropDrawerBtn.textContent = photo.zoom > 1.03 ? `${m.label} · ${photo.zoom.toFixed(1)}×` : m.label;
+    } else if (photo.frameEnabled) {
+      cropDrawerBtn.textContent = 'Encuadre · Marco';
+    } else if (photo.zoom > 1.03) {
+      cropDrawerBtn.textContent = `Zoom ${photo.zoom.toFixed(1)}×`;
+    } else if (Math.abs(photo.angle) > 0.1) {
+      cropDrawerBtn.textContent = `${photo.angle.toFixed(1)}°`;
+    } else {
+      cropDrawerBtn.textContent = 'Encuadre';
+    }
+
+    ratioOrigBtn.classList.toggle('is-active', photo.cropMode === 'original');
+    ratio45Btn.classList.toggle('is-active', photo.cropMode === '4:5');
+    ratio54Btn.classList.toggle('is-active', photo.cropMode === '5:4');
+    zoomSlider.value = photo.zoom.toFixed(2);
+    zoomVal.textContent = `${photo.zoom.toFixed(1)}×`;
+    angleSlider.value = photo.angle.toFixed(1);
+    angleVal.textContent = `${photo.angle > 0 ? '+' : ''}${photo.angle.toFixed(1)}°`;
+    exportSocialBtn.classList.toggle('is-active', exportProfile === 'social');
+    exportOrigBtn.classList.toggle('is-active', exportProfile === 'original');
+    exportPngBtn.classList.toggle('is-active', exportProfile === 'png');
+    shareBtnLabel.textContent = exportProfile === 'png'
+      ? 'Exportar Master PNG / Guardar'
+      : (exportProfile === 'original' ? 'Exportar Full 42MP / Guardar' : 'Compartir Redes HD / Guardar');
+
+    if (frameToggleBtn) frameToggleBtn.classList.toggle('is-active', !!photo.frameEnabled);
+    if (quickFrameBtn) {
+      quickFrameBtn.classList.toggle('is-active', !!photo.frameEnabled);
+      quickFrameBtn.textContent = photo.frameEnabled ? 'Marco ✓' : 'Marco';
+    }
+    if (frameOptionsRow) frameOptionsRow.classList.toggle('is-hidden', !photo.frameEnabled);
+    if (frameIvoryBtn) frameIvoryBtn.classList.toggle('is-active', (photo.frameStyle || 'ivory') === 'ivory');
+    if (frameGraphiteBtn) frameGraphiteBtn.classList.toggle('is-active', photo.frameStyle === 'graphite');
+    if (frameTitleInput && document.activeElement !== frameTitleInput) {
+      frameTitleInput.value = photo.frameTitle || '';
+    }
+    if (stampToggleBtn) {
+      const stampOn = photo.stampEnabled !== false;
+      stampToggleBtn.classList.toggle('is-active', stampOn);
+      stampToggleBtn.textContent = stampOn ? 'Sello PaleDot ✓' : 'Sello PaleDot';
+    }
+    if (stampLogoBtn) {
+      stampLogoBtn.textContent = customLogoDataUrl ? 'Logo PNG ✓' : 'Logo PNG';
+      stampLogoBtn.classList.toggle('is-soft', !!customLogoDataUrl);
+    }
+    if (stampLogoResetBtn) {
+      stampLogoResetBtn.classList.toggle('is-hidden', !customLogoDataUrl);
+    }
+    if (captionToggleBtn) {
+      captionToggleBtn.classList.toggle('is-active', !!captionEnabled);
+      captionToggleBtn.classList.toggle('action-pill--blue', !!captionEnabled);
+      captionToggleBtn.textContent = captionEnabled ? 'Caption ✓' : 'Caption';
+    }
+    if (openDrawer === 'caption') {
+      renderCaptionDrawerUI();
+    }
+
+    // Sharpness, Anti-Motion & Noise Drawer Sync
+    if (photo.aiProfile) {
+      const ap = photo.aiProfile;
+      const sharpPct = Math.round(ap.sharpnessScore * 100);
+      const exifBits = [];
+      if (ap.exif && ap.exif.iso) exifBits.push(`ISO ${ap.exif.iso}`);
+      if (ap.exif && ap.exif.exposureTime > 0) {
+        const exp = ap.exif.exposureTime >= 1
+          ? `${ap.exif.exposureTime.toFixed(1)}s`
+          : `1/${Math.round(1 / ap.exif.exposureTime)}s`;
+        exifBits.push(exp);
+      }
+      const axisStr = ap.isMotionBlurred && typeof ap.motionAngleDeg === 'number'
+        ? ` · Eje ${ap.motionAngleDeg}°`
+        : '';
+      const exifStr = exifBits.length ? ` · ${exifBits.join(' · ')}` : '';
+      diagReadout.textContent = `Nitidez: ${ap.sharpnessLabel} (${sharpPct}%)${axisStr} · Ruido: ${ap.noiseLabel}${exifStr}`;
+    }
+
+    const sPct = Math.round((photo.sharpStrength || 0) * 100);
+    const mPct = Math.round((photo.deblurStrength || 0) * 100);
+    const dPct = Math.round((photo.denoise || 0) * 100);
+    const hasAnySharpOrDeblur = sPct > 1 || mPct > 1;
+    sharpDrawerBtn.classList.toggle('is-soft', hasAnySharpOrDeblur || dPct > 5);
+    if (sPct > 1 && mPct > 1) {
+      sharpDrawerBtn.textContent = 'Nit+Mov';
+    } else if (mPct > 1) {
+      sharpDrawerBtn.textContent = `Anti-Mov ${mPct}%`;
+    } else if (sPct > 1) {
+      sharpDrawerBtn.textContent = `Nitidez ${sPct}%`;
+    } else if (dPct > 5) {
+      sharpDrawerBtn.textContent = `Ruido -${dPct}%`;
+    } else {
+      sharpDrawerBtn.textContent = 'Nitidez';
+    }
+
+    brushPaintBtn.classList.toggle('is-active', brushMode === 'paint');
+    brushEraseBtn.classList.toggle('is-active', brushMode === 'erase');
+
+    sharpSlider.value = String(sPct);
+    sharpVal.textContent = `${sPct}%`;
+
+    deblurSlider.value = String(mPct);
+    deblurVal.textContent = `${mPct}%`;
+
+    denoiseSlider.value = String(dPct);
+    denoiseVal.textContent = `${dPct}%`;
+
+    // Blend Drawer & Button Sync
+    blendDrawerBtn.textContent = p2 && pct2 > 0
+      ? `Mezcla ${pct1}+${pct2}%`
+      : `Mezcla ${pct1}%`;
+    blendDrawerBtn.classList.toggle('is-soft', pct1 < 100 || !!(p2 && pct2 > 0));
+
+    primaryNameVal.textContent = p1.name;
+    opacityVal.textContent = `${pct1}%`;
+    opacitySlider.value = String(pct1);
+
+    updateBlendSelection(photo.preset2Id);
+    if (p2) {
+      secondarySliderWrap.classList.remove('is-hidden');
+      secondaryNameVal.textContent = `+ ${p2.name}`;
+      opacity2Val.textContent = `${pct2}%`;
+      opacity2Slider.value = String(pct2);
+    } else {
+      secondarySliderWrap.classList.add('is-hidden');
+    }
+
+    // Fusion Drawer & Button Sync
+    const fusionActive = !!(photo.fusionFile && photo.fusionMode > 0 && photo.fusionAmount > 0.005);
+    fusionDrawerBtn.classList.toggle('is-soft', fusionActive);
+    fusionDrawerBtn.textContent = fusionActive ? `Fusión ${Math.round(photo.fusionAmount * 100)}%` : 'Fusión';
+    fusionModeSharp.classList.toggle('is-active', photo.fusionMode === 1 || photo.fusionMode === 0);
+    fusionModeScreen.classList.toggle('is-active', photo.fusionMode === 2);
+    fusionModeMix.classList.toggle('is-active', photo.fusionMode === 3);
+    fusionModeDark.classList.toggle('is-active', photo.fusionMode === 4);
+    const fPct = Math.round(photo.fusionAmount * 100);
+    fusionSlider.value = String(fPct);
+    fusionVal.textContent = `${fPct}%`;
+
+    // Creative FX & Object Removal Drawer Sync
+    let activeFxCount = (photo.eraseStrokes && photo.eraseStrokes.length) ? 1 : 0;
+    Object.keys(FX_MODES).forEach((tabId) => {
+      const k = FX_MODES[tabId].key;
+      const v = photo[k];
+      if (tabId === 'grain' ? (typeof v === 'number' && v >= 0.005) : (v || 0) > 0.005) {
+        activeFxCount++;
+      }
+    });
+    fxDrawerBtn.classList.toggle('is-soft', activeFxCount > 0);
+    fxDrawerBtn.textContent = activeFxCount > 0 ? `✦ Efectos (${activeFxCount})` : '✦ Efectos';
+
+    if (fxModeStrip) {
+      const chips = fxModeStrip.querySelectorAll('.fx-chip');
+      chips.forEach((chip) => {
+        const fx = chip.dataset.fx;
+        chip.classList.toggle('is-active', fx === activeFxTab);
+        if (fx === 'erase') {
+          chip.classList.toggle('has-value', !!(photo.eraseStrokes && photo.eraseStrokes.length));
+        } else if (FX_MODES[fx]) {
+          const val = photo[FX_MODES[fx].key];
+          const on = fx === 'grain' ? (typeof val === 'number' && val >= 0.0) : (val || 0) > 0.005;
+          chip.classList.toggle('has-value', on);
+        }
+      });
+    }
+
+    const isEraseTab = activeFxTab === 'erase';
+    fxSliderPanel.classList.toggle('is-hidden', isEraseTab);
+    fxErasePanel.classList.toggle('is-hidden', !isEraseTab);
+
+    if (!isEraseTab && FX_MODES[activeFxTab]) {
+      const meta = FX_MODES[activeFxTab];
+      fxAmountLabel.textContent = meta.label;
+      let rawVal = photo[meta.key];
+      if (activeFxTab === 'grain' && (typeof rawVal !== 'number' || rawVal < 0.0)) {
+        rawVal = 0.0;
+        fxAmountVal.textContent = 'Auto';
+      } else {
+        const pctFx = Math.round((rawVal || 0) * 100);
+        fxAmountVal.textContent = `${pctFx}%`;
+        rawVal = rawVal || 0;
+      }
+      fxAmountSlider.value = String(Math.round(rawVal * 100));
+
+      const needAngle = activeFxTab === 'motionBlur';
+      const needDouble = activeFxTab === 'doubleExp';
+      fxExtraRow.classList.toggle('is-hidden', !needAngle && !needDouble);
+      fxAngleWrap.classList.toggle('is-hidden', !needAngle);
+      fxDoubleFusionBtn.classList.toggle('is-hidden', !needDouble);
+      if (needAngle) {
+        const deg = Math.round(((photo.fxMotionAngle || 0) * 180) / Math.PI);
+        fxAngleSlider.value = String(deg);
+        fxAngleVal.textContent = `${deg}°`;
+      }
+    } else if (isEraseTab) {
+      const nErase = (photo.eraseStrokes && photo.eraseStrokes.length) || 0;
+      eraseCountBadge.textContent = nErase === 1 ? '1 borrado' : `${nErase} borrados`;
+      erasePaintBtn.classList.toggle('is-active', eraseBrushActive);
+      eraseSizeSlider.value = String(eraseBrushSize);
+      eraseSizeVal.textContent = String(eraseBrushSize);
+    }
+
+    updateFilmStripSelection(photo.presetId);
+    refreshThumbStripDots();
+
+    // Layers Drawer & Button Sync ("Capas")
+    if (window.PaleDotLayers && layersDrawerBtn) {
+      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      const count = layers.length;
+      const activeLayer = layers[photo.activeLayerIndex] || layers[0];
+      const isMulti = window.PaleDotLayers.hasActiveMultiLayers(photo);
+      layersDrawerBtn.classList.toggle('is-soft', isMulti);
+      layersDrawerBtn.textContent = count > 1 ? `Capas (${count})` : 'Capas';
+
+      if (activeLayer && layerOpacitySlider && layerOpacityVal && layerBlendBtn && layerMaskPaintBtn) {
+        const opPct = Math.round((typeof activeLayer.opacity === 'number' ? activeLayer.opacity : 1.0) * 100);
+        layerOpacitySlider.value = String(opPct);
+        layerOpacityVal.textContent = `${opPct}%`;
+        const modes = window.PaleDotLayers.LAYER_BLEND_MODES;
+        const mObj = modes.find((m) => m.id === activeLayer.blendMode) || modes[0];
+        layerBlendBtn.textContent = `Modo: ${mObj.label}`;
+        layerMaskPaintBtn.classList.toggle('is-active', !!layerMaskBrushActive);
+        if (layerMaskClearBtn) {
+          layerMaskClearBtn.disabled = !activeLayer.hasMask;
+        }
+        if (layerDelBtn) {
+          layerDelBtn.disabled = count <= 1;
+        }
+        if (layerUpBtn) {
+          layerUpBtn.disabled = photo.activeLayerIndex >= count - 1;
+        }
+        if (layerDownBtn) {
+          layerDownBtn.disabled = photo.activeLayerIndex <= 0;
+        }
+      }
+      if (openDrawer === 'layers') {
+        renderLayersUI();
+      }
+    }
+  }
+
+  function syncLayerCompositeBounds() {
+    if (!layerCompositeCanvas || !previewCanvas || !previewWrapper) return;
+    const rect = previewCanvas.getBoundingClientRect();
+    const slotRect = (editorialPhotoSlot || previewWrapper).getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    layerCompositeCanvas.style.left = `${rect.left - slotRect.left}px`;
+    layerCompositeCanvas.style.top = `${rect.top - slotRect.top}px`;
+    layerCompositeCanvas.style.width = `${rect.width}px`;
+    layerCompositeCanvas.style.height = `${rect.height}px`;
+  }
+
+  function syncEditorialStage() {
+    const photo = photos[activeIndex];
+    if (!editorialFrameStage || !editorialPhotoSlot || !editorialTopMeta || !editorialBotMeta) return;
+
+    if (!photo || isComparing) {
+      editorialFrameStage.classList.remove('is-framed', 'theme-ivory', 'theme-graphite');
+      editorialFrameStage.style.width = '';
+      editorialFrameStage.style.height = '';
+      editorialFrameStage.style.padding = '';
+      editorialPhotoSlot.style.width = '';
+      editorialPhotoSlot.style.height = '';
+      editorialTopMeta.classList.add('is-hidden');
+      editorialBotMeta.classList.add('is-hidden');
+      if (editorialStampCanvas) {
+        editorialStampCanvas.classList.add('is-hidden');
+        editorialStampCanvas.width = 0;
+        editorialStampCanvas.height = 0;
+      }
+      return;
+    }
+
+    const frameOn = !!photo.frameEnabled;
+    if (frameOn && previewWrapper) {
+      const pw = Math.max(120, previewWrapper.clientWidth - 4);
+      const ph = Math.max(120, previewWrapper.clientHeight - 4);
+      const minAvail = Math.min(pw, ph);
+      const sidePad = Math.max(8, Math.round(minAvail * 0.036));
+      const topPad = Math.max(18, Math.round(minAvail * 0.056));
+      const botPad = Math.max(22, Math.round(minAvail * 0.082));
+      const imgW = Math.max(1, previewCanvas.width || 4);
+      const imgH = Math.max(1, previewCanvas.height || 3);
+      const aspect = imgW / imgH;
+      const maxPhotoW = Math.max(40, pw - sidePad * 2);
+      const maxPhotoH = Math.max(40, ph - topPad - botPad);
+      let fitW = maxPhotoW;
+      let fitH = fitW / aspect;
+      if (fitH > maxPhotoH) {
+        fitH = maxPhotoH;
+        fitW = fitH * aspect;
+      }
+      fitW = Math.max(20, Math.round(fitW));
+      fitH = Math.max(20, Math.round(fitH));
+
+      editorialFrameStage.classList.add('is-framed');
+      editorialFrameStage.classList.toggle('theme-ivory', (photo.frameStyle || 'ivory') !== 'graphite');
+      editorialFrameStage.classList.toggle('theme-graphite', photo.frameStyle === 'graphite');
+      editorialFrameStage.style.width = `${fitW + sidePad * 2}px`;
+      editorialFrameStage.style.height = `${fitH + topPad + botPad}px`;
+      editorialFrameStage.style.padding = `0 ${sidePad}px`;
+      editorialTopMeta.style.height = `${topPad}px`;
+      editorialBotMeta.style.height = `${botPad}px`;
+      editorialPhotoSlot.style.width = `${fitW}px`;
+      editorialPhotoSlot.style.height = `${fitH}px`;
+      editorialTopMeta.classList.remove('is-hidden');
+      editorialBotMeta.classList.remove('is-hidden');
+
+      const meta = window.PaleDotEngine && window.PaleDotEngine.formatExifMetadata
+        ? window.PaleDotEngine.formatExifMetadata(photo.exif, photo.file && photo.file.lastModified)
+        : { dateStr: '', gearLine: '', paramsLine: '' };
+      if (editorialDateOut) editorialDateOut.textContent = meta.dateStr || '';
+      if (editorialTitleOut) editorialTitleOut.textContent = (photo.frameTitle || '').trim();
+      if (editorialGearOut) editorialGearOut.textContent = meta.gearLine || '';
+      if (editorialParamsOut) editorialParamsOut.textContent = meta.paramsLine || '';
+    } else {
+      editorialFrameStage.classList.remove('is-framed', 'theme-ivory', 'theme-graphite');
+      editorialFrameStage.style.width = '';
+      editorialFrameStage.style.height = '';
+      editorialFrameStage.style.padding = '';
+      editorialTopMeta.style.height = '';
+      editorialBotMeta.style.height = '';
+      editorialPhotoSlot.style.width = '';
+      editorialPhotoSlot.style.height = '';
+      editorialTopMeta.classList.add('is-hidden');
+      editorialBotMeta.classList.add('is-hidden');
+    }
+
+    if (editorialStampCanvas && previewCanvas) {
+      const stampOn = photo.stampEnabled !== false;
+      const rect = previewCanvas.getBoundingClientRect();
+      const slotRect = editorialPhotoSlot.getBoundingClientRect();
+      if (!stampOn || rect.width < 10 || rect.height < 10) {
+        editorialStampCanvas.classList.add('is-hidden');
+        editorialStampCanvas.width = 0;
+        editorialStampCanvas.height = 0;
+      } else {
+        const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+        editorialStampCanvas.style.left = `${rect.left - slotRect.left}px`;
+        editorialStampCanvas.style.top = `${rect.top - slotRect.top}px`;
+        editorialStampCanvas.style.width = `${rect.width}px`;
+        editorialStampCanvas.style.height = `${rect.height}px`;
+        const pxW = Math.max(1, Math.round(rect.width * dpr));
+        const pxH = Math.max(1, Math.round(rect.height * dpr));
+        if (editorialStampCanvas.width !== pxW || editorialStampCanvas.height !== pxH) {
+          editorialStampCanvas.width = pxW;
+          editorialStampCanvas.height = pxH;
+        }
+        if (window.PaleDotEngine && window.PaleDotEngine.renderEditorialStampPreview) {
+          window.PaleDotEngine.renderEditorialStampPreview(editorialStampCanvas, customLogoImg, true, 0.80);
+        }
+      }
+    }
+
+    if (window.PaleDotLayers && window.PaleDotLayers.hasActiveMultiLayers(photo)) {
+      syncLayerCompositeBounds();
+    }
+  }
+
+  function renderLayersUI() {
+    if (!layersList || !window.PaleDotLayers) return;
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+    layersList.innerHTML = '';
+
+    // Display top layer first (Photoshop/Lightroom stack convention: top index at top)
+    for (let idx = layers.length - 1; idx >= 0; idx--) {
+      const layer = layers[idx];
+      const pill = document.createElement('div');
+      pill.className = 'layer-pill' + (idx === photo.activeLayerIndex ? ' is-active' : '') + (layer.visible === false ? ' is-muted' : '');
+
+      const eyeBtn = document.createElement('button');
+      eyeBtn.type = 'button';
+      eyeBtn.className = 'layer-eye-btn';
+      eyeBtn.title = layer.visible === false ? 'Mostrar capa' : 'Ocultar capa';
+      eyeBtn.textContent = layer.visible === false ? '○' : '●';
+      eyeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        layer.visible = layer.visible === false ? true : false;
+        updateHeaderControls();
+        redrawPreview();
+      });
+
+      const titleSpan = document.createElement('span');
+      titleSpan.className = 'layer-pill-name';
+      const pName = layer.type === 'image'
+        ? 'Imagen'
+        : ((presetById[layer.presetId] && presetById[layer.presetId].shortName) || 'Ajuste');
+      const opPct = Math.round((typeof layer.opacity === 'number' ? layer.opacity : 1.0) * 100);
+      titleSpan.textContent = `${layer.name} · ${pName} ${opPct}%${layer.hasMask ? ' ◐' : ''}`;
+
+      pill.appendChild(eyeBtn);
+      pill.appendChild(titleSpan);
+      pill.addEventListener('click', () => {
+        if (idx === photo.activeLayerIndex) return;
+        window.PaleDotLayers.syncActiveLayerFromPhoto(photo);
+        window.PaleDotLayers.loadLayerIntoPhoto(photo, idx);
+        updateHeaderControls();
+        redrawPreview();
+      });
+      layersList.appendChild(pill);
+    }
+  }
+
+  function redrawPreview() {
+    const photo = photos[activeIndex];
+    if (!photo || !engine) return;
+    const activeOffset = ensureCropOffsetForMode(photo, photo.cropMode);
+    const baseOpts = {
+      aiProfile: photo.aiProfile,
+      aiLightStrength: photo.aiLightStrength,
+      aiDarkStrength: photo.aiDarkStrength,
+      colorSat: photo.colorSat,
+      subjectPop: photo.subjectPop || 0.0,
+      skyDrama: photo.skyDrama || 0.0,
+      foregroundAnchor: photo.foregroundAnchor || 0.0,
+      ortonGlow: photo.ortonGlow || 0.0,
+      radialLight: photo.radialLight || 0.0,
+      fxGlow: photo.fxGlow || 0.0,
+      fxMotionBlur: photo.fxMotionBlur || 0.0,
+      fxMotionAngle: photo.fxMotionAngle || 0.0,
+      fxHdr: photo.fxHdr || 0.0,
+      fxFilm: photo.fxFilm || 0.0,
+      fxGrain: typeof photo.fxGrain === 'number' ? photo.fxGrain : -1.0,
+      fxDream: photo.fxDream || 0.0,
+      fxGaussian: photo.fxGaussian || 0.0,
+      fxDoubleExp: photo.fxDoubleExp || 0.0,
+      cropMode: photo.cropMode,
+      zoom: photo.zoom,
+      angle: photo.angle,
+      cropOffset: activeOffset,
+      preset2Id: photo.preset2Id,
+      intensity2: photo.intensity2,
+      denoise: photo.denoise,
+      sharpStrength: photo.sharpStrength,
+      deblurStrength: photo.deblurStrength,
+      hasPaintMask: photo.hasMask,
+      showMaskTint,
+      fusionMode: photo.fusionFile ? photo.fusionMode : 0,
+      fusionAmount: photo.fusionFile ? photo.fusionAmount : 0.0
+    };
+
+    let st;
+    if (window.PaleDotLayers && layerCompositeCanvas) {
+      st = window.PaleDotLayers.compositePreview(
+        engine,
+        photo,
+        previewCanvas,
+        layerCompositeCanvas,
+        isComparing,
+        baseOpts,
+        layerMaskTint
+      );
+      if (window.PaleDotLayers.hasActiveMultiLayers(photo) && !isComparing) {
+        syncLayerCompositeBounds();
+      }
+    } else {
+      st = engine.renderPreview(photo.presetId, photo.intensity, isComparing, baseOpts);
+    }
+    if (st) {
+      lastTransform = st;
+    }
+    syncEditorialStage();
+  }
+
+  async function refreshSwatchesForActivePhoto() {
+    const photo = photos[activeIndex];
+    if (!photo || !engine) return;
+    try {
+      const loaded = await loadPhotoImage(photo);
+      const thumbs = engine.renderPresetThumbnails(
+        loaded.img,
+        120,
+        photo.aiProfile,
+        photo.aiLightStrength,
+        photo.aiDarkStrength,
+        photo.colorSat
+      );
+      updateFilmStripThumbs(thumbs);
+      loaded.revoke();
+    } catch (_) {}
+  }
+
+  async function selectPhoto(index) {
+    if (index < 0 || index >= photos.length) return;
+    activeIndex = index;
+    isComparing = false;
+    showMaskTint = 0.0;
+    originalBadge.classList.add('is-hidden');
+    cropGrid.classList.add('is-hidden');
+
+    const token = ++activeLoadToken;
+    const photo = photos[index];
+
+    if (window.PaleDotRaw && window.PaleDotRaw.isRawFile(photo.file) && !photo.decodedBlob) {
+      setBusy(true, 'Revelando RAW 14-bit…');
+    }
+
+    try {
+      const loaded = await loadPhotoImage(photo);
+      if (token !== activeLoadToken) {
+        loaded.revoke();
+        return;
+      }
+
+      const eng = ensureEngine();
+      const firstAnalysis = !photo.aiProfile;
+      if (firstAnalysis) {
+        photo.aiProfile = eng.analyzePhoto(loaded.img, photo.exif);
+        photo.denoise = photo.aiProfile.autoDenoise || 0.0;
+        photo.deblurStrength = photo.aiProfile.autoDeblur || 0.0;
+      }
+      if (window.PaleDotLayers) {
+        window.PaleDotLayers.ensurePhotoLayers(photo);
+        window.PaleDotLayers.loadLayerIntoPhoto(photo, photo.activeLayerIndex || 0);
+      }
+
+      eng.uploadSharpMask(photo.hasMask ? photo.maskCanvas : null, true);
+      if (photo.eraseStrokes && photo.eraseStrokes.length > 0 && window.PaleDotInpaint) {
+        const cleaned = window.PaleDotInpaint.applyEraseStrokes(loaded.img, photo.eraseStrokes);
+        eng.setPreviewSource(cleaned);
+        cleaned.width = 0;
+        cleaned.height = 0;
+      } else {
+        eng.setPreviewSource(loaded.img);
+      }
+
+      // Keep VRAM/RAM low during 8-10 .ARW bursts by shedding cached blobs of inactive photos
+      if (photos.length > 3) {
+        const activeFusionId = photo.fusionSourceId;
+        for (let i = 0; i < photos.length; i++) {
+          if (i !== index && photos[i].id !== activeFusionId && photos[i].isRaw) {
+            photos[i].decodedBlob = null;
+          }
+        }
+      }
+
+      if (photo.fusionFile) {
+        const fLoaded = await loadFusionImage(photo);
+        if (fLoaded) {
+          eng.setFusionSource(fLoaded.img);
+          fLoaded.revoke();
+        }
+      } else {
+        eng.setFusionSource(null);
+      }
+
+      updateHeaderControls();
+      if (openDrawer === 'fusion') renderFusionSourceStrip();
+      redrawPreview();
+
+      const thumbs = eng.renderPresetThumbnails(
+        loaded.img,
+        120,
+        photo.aiProfile,
+        photo.aiLightStrength,
+        photo.aiDarkStrength,
+        photo.colorSat
+      );
+      updateFilmStripThumbs(thumbs);
+
+      if (!photo.thumbUrl) {
+        photo.thumbUrl = createSquareThumbUrl(loaded.img, 96);
+        renderThumbStrip();
+      }
+      requestAnimationFrame(() => syncEditorialStage());
+
+      loaded.revoke();
+      setBusy(false);
+
+      if (firstAnalysis && photo.aiProfile.isMotionBlurred) {
+        showToast('IA detectó ligero movimiento: usa "Nitidez" o "Fusión"', 3200);
+      } else if (!hintShownOnce) {
+        hintShownOnce = true;
+        compareHint.classList.remove('is-hidden', 'is-fading');
+        setTimeout(() => compareHint.classList.add('is-fading'), 2400);
+        setTimeout(() => compareHint.classList.add('is-hidden'), 2900);
+      }
+    } catch (err) {
+      setBusy(false);
+      showToast(err.message || 'Error al cargar la foto');
+    }
+  }
+
+  function selectPreset(presetId) {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.presetId = presetId;
+    const preset = presetById[presetId];
+    if (preset && preset.defaultSpatial) {
+      const ds = preset.defaultSpatial;
+      photo.subjectPop = typeof ds.subjectPop === 'number' ? ds.subjectPop : 0.0;
+      photo.skyDrama = typeof ds.skyDrama === 'number' ? ds.skyDrama : 0.0;
+      photo.foregroundAnchor = typeof ds.foregroundAnchor === 'number' ? ds.foregroundAnchor : 0.0;
+      photo.ortonGlow = typeof ds.ortonGlow === 'number' ? ds.ortonGlow : 0.0;
+      photo.radialLight = typeof ds.radialLight === 'number' ? ds.radialLight : 0.0;
+    } else {
+      photo.subjectPop = 0.0;
+      photo.skyDrama = 0.0;
+      photo.foregroundAnchor = 0.0;
+      photo.ortonGlow = 0.0;
+      photo.radialLight = 0.0;
+    }
+    updateHeaderControls();
+    redrawPreview();
+  }
+
+  function applySmartAutoRecipe() {
+    const photo = photos[activeIndex];
+    if (!photo || !photo.aiProfile || !photo.aiProfile.autoRecipe) return;
+    const rec = photo.aiProfile.autoRecipe;
+    photo.presetId = rec.presetId;
+    photo.intensity = typeof rec.intensity === 'number' ? rec.intensity : 0.85;
+    photo.preset2Id = rec.preset2Id || null;
+    photo.intensity2 = typeof rec.intensity2 === 'number' ? rec.intensity2 : 0.30;
+    photo.aiLightStrength = typeof rec.aiLightStrength === 'number' ? rec.aiLightStrength : 0.85;
+    photo.aiDarkStrength = typeof rec.aiDarkStrength === 'number' ? rec.aiDarkStrength : 0.25;
+    photo.subjectPop = typeof rec.subjectPop === 'number' ? rec.subjectPop : 0.0;
+    photo.skyDrama = typeof rec.skyDrama === 'number' ? rec.skyDrama : 0.0;
+    photo.foregroundAnchor = typeof rec.foregroundAnchor === 'number' ? rec.foregroundAnchor : 0.0;
+    photo.ortonGlow = typeof rec.ortonGlow === 'number' ? rec.ortonGlow : 0.0;
+    photo.radialLight = typeof rec.radialLight === 'number' ? rec.radialLight : 0.0;
+    photo.colorSat = typeof rec.colorSat === 'number' ? rec.colorSat : 1.0;
+    photo.fxGlow = typeof rec.fxGlow === 'number' ? rec.fxGlow : 0.0;
+    photo.fxMotionBlur = typeof rec.fxMotionBlur === 'number' ? rec.fxMotionBlur : 0.0;
+    photo.fxMotionAngle = typeof rec.fxMotionAngle === 'number' ? rec.fxMotionAngle : 0.0;
+    photo.fxHdr = typeof rec.fxHdr === 'number' ? rec.fxHdr : 0.0;
+    photo.fxFilm = typeof rec.fxFilm === 'number' ? rec.fxFilm : 0.0;
+    photo.fxGrain = typeof rec.fxGrain === 'number' ? rec.fxGrain : -1.0;
+    photo.fxDream = typeof rec.fxDream === 'number' ? rec.fxDream : 0.0;
+    photo.fxGaussian = typeof rec.fxGaussian === 'number' ? rec.fxGaussian : 0.0;
+    photo.fxDoubleExp = typeof rec.fxDoubleExp === 'number' ? rec.fxDoubleExp : 0.0;
+    updateHeaderControls();
+    redrawPreview();
+    refreshSwatchesForActivePhoto();
+    showToast(rec.rationale || rec.label, 3000);
+  }
+
+  function applyNextAiCreativeIdea() {
+    const photo = photos[activeIndex];
+    if (!photo || !photo.aiProfile || !photo.aiProfile.aiIdeas || !photo.aiProfile.aiIdeas.length) return;
+    const ideas = photo.aiProfile.aiIdeas;
+    const idx = (photo.fxIdeaIndex || 0) % ideas.length;
+    const idea = ideas[idx];
+    photo.fxIdeaIndex = (idx + 1) % ideas.length;
+
+    // Reset creative FX to clean slate before applying selected AI creative idea
+    photo.fxGlow = idea.fxGlow || 0.0;
+    photo.fxMotionBlur = idea.fxMotionBlur || 0.0;
+    photo.fxMotionAngle = idea.fxMotionAngle || 0.0;
+    photo.fxHdr = idea.fxHdr || 0.0;
+    photo.fxFilm = idea.fxFilm || 0.0;
+    photo.fxGrain = typeof idea.fxGrain === 'number' ? idea.fxGrain : -1.0;
+    photo.fxDream = idea.fxDream || 0.0;
+    photo.fxGaussian = idea.fxGaussian || 0.0;
+    photo.fxDoubleExp = idea.fxDoubleExp || 0.0;
+    if (typeof idea.ortonGlow === 'number') photo.ortonGlow = idea.ortonGlow;
+    if (typeof idea.subjectPop === 'number') photo.subjectPop = idea.subjectPop;
+    if (typeof idea.skyDrama === 'number') photo.skyDrama = idea.skyDrama;
+    if (typeof idea.foregroundAnchor === 'number') photo.foregroundAnchor = idea.foregroundAnchor;
+    if (idea.presetId) photo.presetId = idea.presetId;
+    if (typeof idea.intensity === 'number') photo.intensity = idea.intensity;
+
+    if (idea.fxDream) activeFxTab = 'dream';
+    else if (idea.fxHdr) activeFxTab = 'hdr';
+    else if (idea.fxMotionBlur) activeFxTab = 'motionBlur';
+    else if (idea.fxDoubleExp) activeFxTab = 'doubleExp';
+    else if (idea.fxGlow) activeFxTab = 'glow';
+    else if (idea.fxFilm) activeFxTab = 'film';
+
+    updateHeaderControls();
+    redrawPreview();
+    const edgeNote = (photo.aiProfile.hasEdgeDistraction && idx === 0) ? ' · Tip: usa "🧹 Eliminar" si hay objetos en bordes' : '';
+    showToast(`${idea.label}${edgeNote}`, 3400);
+  }
+
+  function selectSecondPreset(presetId) {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.preset2Id = presetId;
+    if (presetId && photo.intensity2 <= 0.01) {
+      photo.intensity2 = 0.35;
+    }
+    updateHeaderControls();
+    redrawPreview();
+  }
+
+  function setCropRatio(modeId) {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.cropMode = modeId;
+    ensureCropOffsetForMode(photo, modeId);
+    updateHeaderControls();
+    redrawPreview();
+  }
+
+  function resetCropTransform() {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.cropMode = 'original';
+    photo.zoom = 1.0;
+    photo.angle = 0.0;
+    photo.cropOffsets = {};
+    updateHeaderControls();
+    redrawPreview();
+  }
+
+  function syncDenoiseOnAIActivate(photo) {
+    if ((photo.aiLightStrength > 0.01 || photo.aiDarkStrength > 0.01) && photo.aiProfile && photo.denoise === 0) {
+      photo.denoise = photo.aiProfile.autoDenoise || 0.0;
+    }
+  }
+
+  function toggleAILight() {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.aiLightStrength = photo.aiLightStrength > 0.01 ? 0.0 : 1.0;
+    syncDenoiseOnAIActivate(photo);
+    photo.sugIndex = 0;
+    updateHeaderControls();
+    redrawPreview();
+    refreshSwatchesForActivePhoto();
+  }
+
+  function toggleAIDark() {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.aiDarkStrength = photo.aiDarkStrength > 0.01 ? 0.0 : 0.65;
+    syncDenoiseOnAIActivate(photo);
+    photo.sugIndex = 0;
+    updateHeaderControls();
+    redrawPreview();
+    refreshSwatchesForActivePhoto();
+  }
+
+  function turnAIOff() {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.aiLightStrength = 0.0;
+    photo.aiDarkStrength = 0.0;
+    updateHeaderControls();
+    redrawPreview();
+    refreshSwatchesForActivePhoto();
+  }
+
+  function toggleBW() {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.colorSat = photo.colorSat <= 0.05 ? 1.0 : 0.0;
+    updateHeaderControls();
+    redrawPreview();
+    refreshSwatchesForActivePhoto();
+  }
+
+  async function applyFusionFile(file, sourceId, label, cachedBlob) {
+    const photo = photos[activeIndex];
+    if (!photo || !engine) return;
+    setBusy(true, 'Cargando 2ª imagen para fusión…');
+    try {
+      photo.fusionFile = file;
+      photo.fusionDecodedBlob = cachedBlob || null;
+      photo.fusionSourceId = sourceId;
+      photo.fusionLabel = label;
+      if (!photo.fusionMode || photo.fusionMode === 0) {
+        photo.fusionMode = 1; // Sujeto Nítido default
+      }
+      const fLoaded = await loadFusionImage(photo);
+      if (fLoaded) {
+        engine.setFusionSource(fLoaded.img);
+        fLoaded.revoke();
+      }
+      renderFusionSourceStrip();
+      updateHeaderControls();
+      redrawPreview();
+      showToast('Fusión activa: "Sujeto Nítido" conserva el sujeto firme con estelas');
+    } catch (err) {
+      showToast(err.message || 'No se pudo cargar la 2ª imagen');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function selectBatchFusionPhoto(otherPhoto) {
+    const idx = photos.indexOf(otherPhoto);
+    applyFusionFile(otherPhoto.file, otherPhoto.id, `Foto ${idx + 1}`, otherPhoto.decodedBlob);
+  }
+
+  function clearFusion() {
+    const photo = photos[activeIndex];
+    if (!photo || !engine) return;
+    photo.fusionFile = null;
+    photo.fusionDecodedBlob = null;
+    photo.fusionSourceId = null;
+    photo.fusionLabel = '';
+    engine.setFusionSource(null);
+    renderFusionSourceStrip();
+    updateHeaderControls();
+    redrawPreview();
+  }
+
+  function paintFullMask() {
+    const photo = photos[activeIndex];
+    if (!photo || !engine) return;
+    if (photo.maskCanvas) {
+      const ctx = photo.maskCanvas.getContext('2d');
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, 512, 512);
+    }
+    photo.hasMask = false;
+    engine.uploadSharpMask(null);
+    photo.sharpStrength = Math.max(photo.sharpStrength || 0, 0.70);
+    if (photo.aiProfile && photo.aiProfile.isMotionBlurred) {
+      photo.deblurStrength = Math.max(photo.deblurStrength || 0, 0.55);
+    }
+    updateHeaderControls();
+    redrawPreview();
+    showToast('Súper-Nitidez y Anti-Movimiento en toda la foto');
+  }
+
+  function clearMask() {
+    const photo = photos[activeIndex];
+    if (!photo || !engine) return;
+    if (photo.maskCanvas) {
+      const ctx = photo.maskCanvas.getContext('2d');
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, 512, 512);
+    }
+    photo.hasMask = false;
+    photo.sharpStrength = 0.0;
+    photo.deblurStrength = 0.0;
+    engine.uploadSharpMask(null);
+    updateHeaderControls();
+    redrawPreview();
+  }
+
+  function applySuggestion() {
+    const photo = photos[activeIndex];
+    if (!photo || !photo.aiProfile) return;
+    const useDarkSugs = photo.aiDarkStrength > photo.aiLightStrength;
+    const sugs = useDarkSugs ? photo.aiProfile.darkSuggestions : photo.aiProfile.suggestions;
+    if (!sugs || !sugs.length) return;
+    const sug = sugs[photo.sugIndex % sugs.length];
+    photo.presetId = sug.presetId;
+    photo.intensity = sug.intensity;
+    photo.preset2Id = sug.preset2Id || null;
+    photo.intensity2 = typeof sug.intensity2 === 'number' ? sug.intensity2 : 0.35;
+    if (typeof sug.aiLightStrength === 'number') {
+      photo.aiLightStrength = sug.aiLightStrength;
+    }
+    if (typeof sug.aiDarkStrength === 'number') {
+      photo.aiDarkStrength = sug.aiDarkStrength;
+    }
+    if (typeof sug.colorSat === 'number') {
+      photo.colorSat = sug.colorSat;
+    }
+    if (typeof sug.subjectPop === 'number') photo.subjectPop = sug.subjectPop;
+    if (typeof sug.skyDrama === 'number') photo.skyDrama = sug.skyDrama;
+    if (typeof sug.foregroundAnchor === 'number') photo.foregroundAnchor = sug.foregroundAnchor;
+    if (typeof sug.ortonGlow === 'number') photo.ortonGlow = sug.ortonGlow;
+    if (typeof sug.radialLight === 'number') photo.radialLight = sug.radialLight;
+    if (typeof sug.fxGlow === 'number') photo.fxGlow = sug.fxGlow;
+    if (typeof sug.fxHdr === 'number') photo.fxHdr = sug.fxHdr;
+    if (typeof sug.fxFilm === 'number') photo.fxFilm = sug.fxFilm;
+    if (typeof sug.fxGrain === 'number') photo.fxGrain = sug.fxGrain;
+    if (typeof sug.fxDream === 'number') photo.fxDream = sug.fxDream;
+    if (typeof sug.fxMotionBlur === 'number') photo.fxMotionBlur = sug.fxMotionBlur;
+    if (typeof sug.fxDoubleExp === 'number') photo.fxDoubleExp = sug.fxDoubleExp;
+    updateHeaderControls();
+    redrawPreview();
+    if (typeof sug.colorSat === 'number' || typeof sug.aiLightStrength === 'number' || typeof sug.aiDarkStrength === 'number') {
+      refreshSwatchesForActivePhoto();
+    }
+    showToast(sug.rationale, 2800);
+  }
+
+  function nextSuggestion() {
+    const photo = photos[activeIndex];
+    if (!photo || !photo.aiProfile) return;
+    const useDarkSugs = photo.aiDarkStrength > photo.aiLightStrength;
+    const sugs = useDarkSugs ? photo.aiProfile.darkSuggestions : photo.aiProfile.suggestions;
+    if (!sugs || !sugs.length) return;
+    photo.sugIndex = (photo.sugIndex + 1) % sugs.length;
+    updateHeaderControls();
+  }
+
+  function dismissSuggestion() {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.sugDismissed = true;
+    updateHeaderControls();
+  }
+
+  function applyToAllPhotos() {
+    const current = photos[activeIndex];
+    if (!current || photos.length <= 1) return;
+    if (window.PaleDotLayers) window.PaleDotLayers.syncActiveLayerFromPhoto(current);
+    photos.forEach((p) => {
+      p.presetId = current.presetId;
+      p.intensity = current.intensity;
+      p.preset2Id = current.preset2Id;
+      p.intensity2 = current.intensity2;
+      p.aiLightStrength = current.aiLightStrength;
+      p.aiDarkStrength = current.aiDarkStrength;
+      p.colorSat = current.colorSat;
+      p.subjectPop = current.subjectPop;
+      p.skyDrama = current.skyDrama;
+      p.foregroundAnchor = current.foregroundAnchor;
+      p.ortonGlow = current.ortonGlow;
+      p.radialLight = current.radialLight;
+      p.fxGlow = current.fxGlow;
+      p.fxMotionBlur = current.fxMotionBlur;
+      p.fxMotionAngle = current.fxMotionAngle;
+      p.fxHdr = current.fxHdr;
+      p.fxFilm = current.fxFilm;
+      p.fxGrain = current.fxGrain;
+      p.fxDream = current.fxDream;
+      p.fxGaussian = current.fxGaussian;
+      p.fxDoubleExp = current.fxDoubleExp;
+      p.cropMode = current.cropMode;
+      p.sharpStrength = current.sharpStrength;
+      p.deblurStrength = current.deblurStrength;
+      p.denoise = current.denoise;
+      p.stampEnabled = current.stampEnabled !== false;
+      p.frameEnabled = !!current.frameEnabled;
+      p.frameStyle = current.frameStyle || 'ivory';
+      p.frameTitle = current.frameTitle || '';
+      if (window.PaleDotLayers) window.PaleDotLayers.syncActiveLayerFromPhoto(p);
+    });
+    refreshThumbStripDots();
+    const p1 = presetById[current.presetId] || PRESETS[0];
+    const p2 = current.preset2Id ? presetById[current.preset2Id] : null;
+    const label = p2 && current.intensity2 > 0 ? `${p1.shortName} + ${p2.shortName}` : p1.name;
+    showToast(`${label} aplicado a ${photos.length} fotos`);
+  }
+
+  // ---------- File Selection ----------
+
+  async function handleFilesSelected(fileList) {
+    const validFiles = Array.from(fileList || []).filter((f) =>
+      /^image\/(jpeg|jpg|png)$/i.test(f.type) ||
+      /\.(jpe?g|png)$/i.test(f.name) ||
+      (window.PaleDotRaw && window.PaleDotRaw.isRawFile(f))
+    );
+    if (!validFiles.length) return;
+
+    const hasRaw = validFiles.some((f) => window.PaleDotRaw && window.PaleDotRaw.isRawFile(f));
+    setBusy(true, hasRaw ? 'Revelando RAW Sony / cámara…' : (validFiles.length > 1 ? `Analizando ${validFiles.length} fotos…` : 'Analizando escena, ruido y nitidez…'));
+
+    try {
+      ensureEngine();
+      const newPhotos = [];
+      for (let i = 0; i < validFiles.length; i++) {
+        const file = validFiles[i];
+        let thumbUrl = '';
+        let decodedBlob = null;
+        let isRaw = false;
+        let rawMode = '';
+        let exif = null;
+
+        if (validFiles.length > 1) {
+          if (window.PaleDotRaw && window.PaleDotRaw.isRawFile(file)) {
+            exportStatus.textContent = `Revelando RAW ${i + 1} de ${validFiles.length}…`;
+            const res = await window.PaleDotRaw.decodeRawFile(file);
+            decodedBlob = res.blob;
+            isRaw = true;
+            rawMode = res.rawMode;
+            exif = res.exif;
+            thumbUrl = createSquareThumbUrl(res.img, 96);
+            res.revoke();
+          } else {
+            const loaded = await loadImageFromBlobOrFile(file);
+            thumbUrl = createSquareThumbUrl(loaded.img, 96);
+            loaded.revoke();
+          }
+        }
+
+        newPhotos.push({
+          id: `${Date.now()}_${i}`,
+          file,
+          name: file.name,
+          thumbUrl,
+          decodedBlob,
+          isRaw,
+          rawMode,
+          exif,
+          presetId: DEFAULT_PRESET_ID,
+          intensity: DEFAULT_INTENSITY,
+          preset2Id: null,
+          intensity2: 0.35,
+          aiLightStrength: 1.0,
+          aiDarkStrength: 0.0,
+          colorSat: 1.0,
+          subjectPop: (presetById[DEFAULT_PRESET_ID] && presetById[DEFAULT_PRESET_ID].defaultSpatial && presetById[DEFAULT_PRESET_ID].defaultSpatial.subjectPop) || 0.0,
+          skyDrama: (presetById[DEFAULT_PRESET_ID] && presetById[DEFAULT_PRESET_ID].defaultSpatial && presetById[DEFAULT_PRESET_ID].defaultSpatial.skyDrama) || 0.0,
+          foregroundAnchor: (presetById[DEFAULT_PRESET_ID] && presetById[DEFAULT_PRESET_ID].defaultSpatial && presetById[DEFAULT_PRESET_ID].defaultSpatial.foregroundAnchor) || 0.0,
+          ortonGlow: (presetById[DEFAULT_PRESET_ID] && presetById[DEFAULT_PRESET_ID].defaultSpatial && presetById[DEFAULT_PRESET_ID].defaultSpatial.ortonGlow) || 0.0,
+          radialLight: (presetById[DEFAULT_PRESET_ID] && presetById[DEFAULT_PRESET_ID].defaultSpatial && presetById[DEFAULT_PRESET_ID].defaultSpatial.radialLight) || 0.0,
+          fxGlow: 0.0,
+          fxMotionBlur: 0.0,
+          fxMotionAngle: 0.0,
+          fxHdr: 0.0,
+          fxFilm: 0.0,
+          fxGrain: -1.0,
+          fxDream: 0.0,
+          fxGaussian: 0.0,
+          fxDoubleExp: 0.0,
+          fxIdeaIndex: 0,
+          eraseStrokes: [],
+          aiProfile: null,
+          sugIndex: 0,
+          sugDismissed: false,
+          cropMode: 'original',
+          zoom: 1.0,
+          angle: 0.0,
+          cropOffsets: {},
+          stampEnabled: true,
+          frameEnabled: false,
+          frameStyle: 'ivory',
+          frameTitle: '',
+          sharpStrength: 0.0,
+          deblurStrength: 0.0,
+          denoise: 0.0,
+          hasMask: false,
+          maskCanvas: null,
+          fusionFile: null,
+          fusionDecodedBlob: null,
+          fusionSourceId: null,
+          fusionLabel: '',
+          fusionMode: 1,
+          fusionAmount: 0.55
+        });
+      }
+
+      disposePhotoList(photos);
+      photos = newPhotos;
+      welcomeScreen.classList.add('is-hidden');
+      editorScreen.classList.remove('is-hidden');
+      activeIndex = 0;
+      renderThumbStrip();
+      await selectPhoto(0);
+    } catch (err) {
+      showToast(err.message || 'No se pudieron cargar las fotos');
+    } finally {
+      setBusy(false);
+      fileInput.value = '';
+    }
+  }
+
+  // ---------- Brush Stroke Painting Helper ----------
+
+  function paintBrushAt(clientX, clientY, isStart) {
+    const photo = photos[activeIndex];
+    if (!photo || !engine) return;
+    const rect = previewCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const u = (clientX - rect.left) / rect.width;
+    const v = (clientY - rect.top) / rect.height;
+    if (u < -0.05 || u > 1.05 || v < -0.05 || v > 1.05) return;
+
+    const du = u - 0.5;
+    const dv = v - 0.5;
+    const fullU = lastTransform.uvCenter[0] + du * lastTransform.uvAxisX[0] + dv * lastTransform.uvAxisY[0];
+    const fullV = lastTransform.uvCenter[1] + du * lastTransform.uvAxisX[1] + dv * lastTransform.uvAxisY[1];
+
+    const mx = fullU * 512.0;
+    const my = fullV * 512.0;
+    const mc = ensureMaskCanvas(photo);
+    const ctx = mc.getContext('2d');
+    const rad = Math.max(8, Math.round(28 / Math.max(1.0, photo.zoom)));
+    const isErase = brushMode === 'erase';
+
+    function stamp(cx, cy) {
+      const grad = ctx.createRadialGradient(cx, cy, rad * 0.15, cx, cy, rad);
+      if (isErase) {
+        grad.addColorStop(0, 'rgba(0,0,0,0.92)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+      } else {
+        grad.addColorStop(0, 'rgba(255,255,255,0.88)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (isStart || lastBrushX === null) {
+      stamp(mx, my);
+    } else {
+      const dist = Math.hypot(mx - lastBrushX, my - lastBrushY);
+      const step = Math.max(3, rad * 0.35);
+      const steps = Math.min(28, Math.max(1, Math.ceil(dist / step)));
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        stamp(lastBrushX + (mx - lastBrushX) * t, lastBrushY + (my - lastBrushY) * t);
+      }
+    }
+
+    lastBrushX = mx;
+    lastBrushY = my;
+    if (!photo.hasMask && photo.sharpStrength < 0.05 && (photo.deblurStrength || 0) < 0.05) {
+      photo.sharpStrength = 0.70;
+      if (photo.aiProfile && photo.aiProfile.isMotionBlurred) {
+        photo.deblurStrength = Math.max(photo.deblurStrength || 0, 0.55);
+      }
+      updateHeaderControls();
+    }
+    photo.hasMask = true;
+    showMaskTint = 0.45;
+    engine.uploadSharpMask(mc);
+    redrawPreview();
+  }
+
+  // ---------- Magic Eraser ("🧹 Eliminar cosas") Overlay & Rebuild ----------
+
+  let lastEraseClientX = null;
+  let lastEraseClientY = null;
+
+  function clientToFullUV(clientX, clientY) {
+    const rect = previewCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const u = (clientX - rect.left) / rect.width;
+    const v = (clientY - rect.top) / rect.height;
+    if (u < -0.05 || u > 1.05 || v < -0.05 || v > 1.05) return null;
+    const du = u - 0.5;
+    const dv = v - 0.5;
+    const fullU = Math.max(0.0, Math.min(1.0, lastTransform.uvCenter[0] + du * lastTransform.uvAxisX[0] + dv * lastTransform.uvAxisY[0]));
+    const fullV = Math.max(0.0, Math.min(1.0, lastTransform.uvCenter[1] + du * lastTransform.uvAxisX[1] + dv * lastTransform.uvAxisY[1]));
+    return { u, v, fullU, fullV, rect };
+  }
+
+  function paintEraseOverlayAt(clientX, clientY, isStart) {
+    const mapped = clientToFullUV(clientX, clientY);
+    if (!mapped) return;
+    const { rect, fullU, fullV } = mapped;
+    activeErasePoints.push([fullU, fullV]);
+
+    const slotRect = (editorialPhotoSlot || previewWrapper).getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+
+    if (isStart) {
+      eraseOverlayCanvas.style.left = `${rect.left - slotRect.left}px`;
+      eraseOverlayCanvas.style.top = `${rect.top - slotRect.top}px`;
+      eraseOverlayCanvas.style.width = `${rect.width}px`;
+      eraseOverlayCanvas.style.height = `${rect.height}px`;
+      eraseOverlayCanvas.width = w;
+      eraseOverlayCanvas.height = h;
+      eraseOverlayCanvas.classList.remove('is-hidden');
+      lastEraseClientX = null;
+      lastEraseClientY = null;
+    }
+
+    const ctx = eraseOverlayCanvas.getContext('2d');
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    ctx.strokeStyle = 'rgba(217, 56, 41, 0.55)';
+    ctx.fillStyle = 'rgba(217, 56, 41, 0.55)';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = eraseBrushSize * 2;
+
+    if (lastEraseClientX === null) {
+      ctx.beginPath();
+      ctx.arc(px, py, eraseBrushSize, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(lastEraseClientX, lastEraseClientY);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+    }
+    lastEraseClientX = px;
+    lastEraseClientY = py;
+  }
+
+  async function rebuildErasedPreview(photo) {
+    if (!photo || !engine) return;
+    setBusy(true, photo.eraseStrokes && photo.eraseStrokes.length ? 'Eliminando objeto con IA…' : 'Restaurando imagen…');
+    try {
+      const loaded = await loadPhotoImage(photo);
+      if (photo.eraseStrokes && photo.eraseStrokes.length > 0 && window.PaleDotInpaint) {
+        const cleaned = window.PaleDotInpaint.applyEraseStrokes(loaded.img, photo.eraseStrokes);
+        engine.setPreviewSource(cleaned);
+        cleaned.width = 0;
+        cleaned.height = 0;
+      } else {
+        engine.setPreviewSource(loaded.img);
+      }
+      loaded.revoke();
+      updateHeaderControls();
+      redrawPreview();
+    } catch (err) {
+      showToast((err && err.message) || 'No se pudo procesar el borrado');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  let lastLayerMaskX = null;
+  let lastLayerMaskY = null;
+
+  function paintLayerMaskAt(clientX, clientY, isStart) {
+    const photo = photos[activeIndex];
+    if (!photo || !window.PaleDotLayers) return;
+    const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+    const layer = layers[photo.activeLayerIndex];
+    if (!layer) return;
+
+    const mapped = clientToFullUV(clientX, clientY);
+    if (!mapped) return;
+    const mx = mapped.fullU * 512.0;
+    const my = mapped.fullV * 512.0;
+
+    const mc = window.PaleDotLayers.ensureLayerMaskCanvas(layer);
+    const ctx = mc.getContext('2d');
+    const rad = Math.max(10, Math.round(30 / Math.max(1.0, photo.zoom)));
+
+    function stamp(cx, cy) {
+      const grad = ctx.createRadialGradient(cx, cy, rad * 0.15, cx, cy, rad);
+      grad.addColorStop(0, 'rgba(255,255,255,0.92)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (isStart || lastLayerMaskX === null) {
+      stamp(mx, my);
+    } else {
+      const dist = Math.hypot(mx - lastLayerMaskX, my - lastLayerMaskY);
+      const step = Math.max(3, rad * 0.35);
+      const steps = Math.min(28, Math.max(1, Math.ceil(dist / step)));
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        stamp(lastLayerMaskX + (mx - lastLayerMaskX) * t, lastLayerMaskY + (my - lastLayerMaskY) * t);
+      }
+    }
+
+    lastLayerMaskX = mx;
+    lastLayerMaskY = my;
+    layer.hasMask = true;
+    layerMaskTint = 0.42;
+    updateHeaderControls();
+    redrawPreview();
+  }
+
+  // ---------- Multi-Touch Preview Gestures (Brush + LayerMask + Erase + Pinch-Zoom + Pan + Hold Compare) ----------
+
+  function enterCompare() {
+    if (!photos[activeIndex] || gestureMode === 'pan' || gestureMode === 'pinch' || gestureMode === 'brush' || gestureMode === 'erase' || gestureMode === 'layer-mask') return;
+    gestureMode = 'compare';
+    isComparing = true;
+    originalBadge.classList.remove('is-hidden');
+    aiBadge.classList.add('is-hidden');
+    aiSuggestionBar.classList.add('is-hidden');
+    compareHint.classList.add('is-hidden');
+    redrawPreview();
+  }
+
+  function exitCompare() {
+    if (!isComparing) return;
+    isComparing = false;
+    originalBadge.classList.add('is-hidden');
+    updateHeaderControls();
+    redrawPreview();
+  }
+
+  function twoFingerDist() {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+  }
+
+  previewWrapper.addEventListener('pointerdown', (ev) => {
+    if (ev.target.closest('#ai-suggestion-bar')) return;
+    if (ev.button !== undefined && ev.button !== 0) return;
+    const photo = photos[activeIndex];
+    if (!photo) return;
+
+    activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    try {
+      previewWrapper.setPointerCapture(ev.pointerId);
+    } catch (_) {}
+
+    if (activePointers.size === 2) {
+      if (compareTimer) {
+        clearTimeout(compareTimer);
+        compareTimer = null;
+      }
+      exitCompare();
+      showMaskTint = 0.0;
+      gestureMode = 'pinch';
+      pinchStartDist = Math.max(10, twoFingerDist());
+      pinchStartZoom = photo.zoom;
+      cropGrid.classList.remove('is-hidden');
+      compareHint.classList.add('is-hidden');
+      return;
+    }
+
+    if (activePointers.size === 1) {
+      if (openDrawer === 'layers' && layerMaskBrushActive) {
+        gestureMode = 'layer-mask';
+        lastLayerMaskX = null;
+        lastLayerMaskY = null;
+        paintLayerMaskAt(ev.clientX, ev.clientY, true);
+        return;
+      }
+
+      if (openDrawer === 'fx' && activeFxTab === 'erase' && eraseBrushActive) {
+        gestureMode = 'erase';
+        activeErasePoints = [];
+        paintEraseOverlayAt(ev.clientX, ev.clientY, true);
+        return;
+      }
+
+      if (openDrawer === 'sharp' && (brushMode === 'paint' || brushMode === 'erase')) {
+        gestureMode = 'brush';
+        lastBrushX = null;
+        lastBrushY = null;
+        paintBrushAt(ev.clientX, ev.clientY, true);
+        return;
+      }
+
+      const curOffset = ensureCropOffsetForMode(photo, photo.cropMode);
+      dragStartX = ev.clientX;
+      dragStartY = ev.clientY;
+      dragStartOffX = curOffset.x;
+      dragStartOffY = curOffset.y;
+
+      const canPan = lastTransform.canPanX || lastTransform.canPanY;
+      if (!canPan) {
+        enterCompare();
+      } else {
+        gestureMode = 'pending';
+        compareTimer = setTimeout(() => {
+          compareTimer = null;
+          if (gestureMode === 'pending' && activePointers.size === 1) {
+            enterCompare();
+          }
+        }, 160);
+      }
+    }
+  });
+
+  previewWrapper.addEventListener('pointermove', (ev) => {
+    if (!activePointers.has(ev.pointerId)) return;
+    activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    const photo = photos[activeIndex];
+    if (!photo) return;
+
+    if (gestureMode === 'pinch' && activePointers.size >= 2) {
+      const d = twoFingerDist();
+      const nextZoom = Math.min(3.0, Math.max(1.0, pinchStartZoom * (d / pinchStartDist)));
+      photo.zoom = Math.round(nextZoom * 50) / 50;
+      updateHeaderControls();
+      redrawPreview();
+      return;
+    }
+
+    if (gestureMode === 'layer-mask' && activePointers.size === 1) {
+      paintLayerMaskAt(ev.clientX, ev.clientY, false);
+      return;
+    }
+
+    if (gestureMode === 'erase' && activePointers.size === 1) {
+      paintEraseOverlayAt(ev.clientX, ev.clientY, false);
+      return;
+    }
+
+    if (gestureMode === 'brush' && activePointers.size === 1) {
+      paintBrushAt(ev.clientX, ev.clientY, false);
+      return;
+    }
+
+    if (activePointers.size === 1 && (gestureMode === 'pending' || gestureMode === 'pan')) {
+      const canPan = lastTransform.canPanX || lastTransform.canPanY;
+      if (!canPan) return;
+
+      const dx = ev.clientX - dragStartX;
+      const dy = ev.clientY - dragStartY;
+      if (gestureMode === 'pending' && Math.hypot(dx, dy) > 6) {
+        gestureMode = 'pan';
+        if (compareTimer) {
+          clearTimeout(compareTimer);
+          compareTimer = null;
+        }
+        cropGrid.classList.remove('is-hidden');
+        compareHint.classList.add('is-hidden');
+      }
+
+      if (gestureMode === 'pan') {
+        const rect = previewCanvas.getBoundingClientRect();
+        const spanX = Math.max(80, rect.width * 0.45);
+        const spanY = Math.max(80, rect.height * 0.45);
+        const curOffset = ensureCropOffsetForMode(photo, photo.cropMode);
+        if (lastTransform.canPanX) {
+          const nextX = dragStartOffX - (dx / spanX);
+          curOffset.x = nextX < -1 ? -1 : (nextX > 1 ? 1 : nextX);
+        }
+        if (lastTransform.canPanY) {
+          const nextY = dragStartOffY - (dy / spanY);
+          curOffset.y = nextY < -1 ? -1 : (nextY > 1 ? 1 : nextY);
+        }
+        redrawPreview();
+      }
+    }
+  });
+
+  function handlePointerEnd(ev) {
+    activePointers.delete(ev.pointerId);
+    if (activePointers.size === 0) {
+      if (compareTimer) {
+        clearTimeout(compareTimer);
+        compareTimer = null;
+      }
+      if (gestureMode === 'erase') {
+        const photo = photos[activeIndex];
+        const rect = previewCanvas.getBoundingClientRect();
+        eraseOverlayCanvas.classList.add('is-hidden');
+        eraseOverlayCanvas.width = 0;
+        eraseOverlayCanvas.height = 0;
+        lastEraseClientX = null;
+        lastEraseClientY = null;
+        const pts = activeErasePoints.slice();
+        activeErasePoints = [];
+        gestureMode = 'idle';
+        if (photo && pts.length > 0 && rect.width > 0 && rect.height > 0) {
+          const rNorm = Math.max(0.01, (eraseBrushSize / Math.min(rect.width, rect.height)) / Math.max(1.0, photo.zoom));
+          if (!photo.eraseStrokes) photo.eraseStrokes = [];
+          photo.eraseStrokes.push({ points: pts, radiusNorm: rNorm });
+          rebuildErasedPreview(photo);
+        }
+        return;
+      }
+      if (gestureMode === 'layer-mask') {
+        lastLayerMaskX = null;
+        lastLayerMaskY = null;
+        layerMaskTint = 0.0;
+        updateHeaderControls();
+        redrawPreview();
+      }
+      if (gestureMode === 'brush') {
+        lastBrushX = null;
+        lastBrushY = null;
+        showMaskTint = 0.0;
+        updateHeaderControls();
+        redrawPreview();
+      }
+      gestureMode = 'idle';
+      cropGrid.classList.add('is-hidden');
+      exitCompare();
+    } else if (activePointers.size === 1 && gestureMode === 'pinch') {
+      gestureMode = 'idle';
+    }
+  }
+
+  previewWrapper.addEventListener('pointerup', handlePointerEnd);
+  previewWrapper.addEventListener('pointercancel', handlePointerEnd);
+  previewWrapper.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // ---------- Full-Resolution Export & Web Share API ----------
+
+  async function renderPhotoToFile(photo) {
+    const isRawSrc = !!(window.PaleDotRaw && window.PaleDotRaw.isRawFile(photo.file));
+    const useFullRaw = isRawSrc && exportProfile !== 'social';
+    let loaded;
+    if (useFullRaw) {
+      exportStatus.textContent = 'Revelando RAW 14-bit a 42.4 MP reales…';
+      await new Promise((r) => requestAnimationFrame(() => r()));
+      loaded = await window.PaleDotRaw.decodeRawFile(photo.file, { fullRes: true });
+      photo.isRaw = true;
+      photo.rawMode = loaded.rawMode;
+      photo.exif = loaded.exif;
+    } else {
+      loaded = await loadPhotoImage(photo);
+    }
+
+    let fLoaded = null;
+    let exportSourceImg = loaded.img;
+    let erasedExportCanvas = null;
+    try {
+      const eng = ensureEngine();
+      if (photo.eraseStrokes && photo.eraseStrokes.length > 0 && window.PaleDotInpaint) {
+        exportStatus.textContent = 'Aplicando borrado de objetos…';
+        await new Promise((r) => requestAnimationFrame(() => r()));
+        erasedExportCanvas = window.PaleDotInpaint.applyEraseStrokes(loaded.img, photo.eraseStrokes, { inPlace: !!loaded.fullRes });
+        exportSourceImg = erasedExportCanvas;
+      }
+      const natW = exportSourceImg.naturalWidth || exportSourceImg.width;
+      const natH = exportSourceImg.naturalHeight || exportSourceImg.height;
+      if (!photo.aiProfile) {
+        photo.aiProfile = eng.analyzePhoto(exportSourceImg, photo.exif);
+        photo.denoise = photo.aiProfile.autoDenoise || 0.0;
+        photo.deblurStrength = photo.aiProfile.autoDeblur || 0.0;
+      }
+      if (photo.fusionFile && photo.fusionMode > 0 && photo.fusionAmount > 0.005) {
+        fLoaded = await loadFusionImage(photo);
+      }
+
+      const cropOffset = ensureCropOffsetForMode(photo, photo.cropMode);
+      const st = window.PaleDotEngine.computeTransformState(
+        natW,
+        natH,
+        photo.cropMode,
+        photo.zoom,
+        photo.angle,
+        cropOffset
+      );
+      const dim = window.PaleDotEngine.computeSocialDimensions(st.outW, st.outH, exportProfile);
+      const mp = ((dim.width * dim.height) / 1000000).toFixed(1);
+      exportStatus.textContent = exportProfile === 'social'
+        ? `Optimizando Redes HD (${dim.width}×${dim.height})…`
+        : (exportProfile === 'png'
+          ? `Generando Master PNG (${mp} MP · ${dim.width}×${dim.height})…`
+          : `Renderizando Master JPEG 100% (${mp} MP · ${dim.width}×${dim.height})…`);
+
+      const exportOpts = {
+        quality: exportProfile === 'social' ? 0.95 : 1.0,
+        exportProfile,
+        aiProfile: photo.aiProfile,
+        aiLightStrength: photo.aiLightStrength,
+        aiDarkStrength: photo.aiDarkStrength,
+        colorSat: photo.colorSat,
+        subjectPop: photo.subjectPop || 0.0,
+        skyDrama: photo.skyDrama || 0.0,
+        foregroundAnchor: photo.foregroundAnchor || 0.0,
+        ortonGlow: photo.ortonGlow || 0.0,
+        radialLight: photo.radialLight || 0.0,
+        fxGlow: photo.fxGlow || 0.0,
+        fxMotionBlur: photo.fxMotionBlur || 0.0,
+        fxMotionAngle: photo.fxMotionAngle || 0.0,
+        fxHdr: photo.fxHdr || 0.0,
+        fxFilm: photo.fxFilm || 0.0,
+        fxGrain: typeof photo.fxGrain === 'number' ? photo.fxGrain : -1.0,
+        fxDream: photo.fxDream || 0.0,
+        fxGaussian: photo.fxGaussian || 0.0,
+        fxDoubleExp: photo.fxDoubleExp || 0.0,
+        cropMode: photo.cropMode,
+        zoom: photo.zoom,
+        angle: photo.angle,
+        cropOffset,
+        preset2Id: photo.preset2Id,
+        intensity2: photo.intensity2,
+        denoise: photo.denoise,
+        sharpStrength: photo.sharpStrength,
+        deblurStrength: photo.deblurStrength,
+        hasPaintMask: photo.hasMask,
+        sharpMaskCanvas: photo.hasMask ? photo.maskCanvas : null,
+        fusionImg: fLoaded ? fLoaded.img : null,
+        fusionMode: photo.fusionFile ? photo.fusionMode : 0,
+        fusionAmount: photo.fusionFile ? photo.fusionAmount : 0.0,
+        branding: {
+          stampEnabled: photo.stampEnabled !== false,
+          stampOpacity: 0.80,
+          customLogoImg,
+          frameEnabled: !!photo.frameEnabled,
+          frameStyle: photo.frameStyle || 'ivory',
+          frameTitle: (photo.frameTitle || '').trim(),
+          exif: photo.exif || null,
+          fileLastModified: (photo.file && photo.file.lastModified) || Date.now()
+        }
+      };
+      const blob = window.PaleDotLayers
+        ? await window.PaleDotLayers.compositeExport(eng, exportSourceImg, photo, exportOpts, (i, total, name) => {
+            exportStatus.textContent = `Componiendo capa ${i}/${total}: ${name}…`;
+          })
+        : await eng.exportFullResolution(exportSourceImg, photo.presetId, photo.intensity, exportOpts);
+      const outName = buildOutputFilename(photo);
+      const mimeType = exportProfile === 'png' ? 'image/png' : 'image/jpeg';
+      const mb = (blob.size / (1024 * 1024)).toFixed(1);
+      const file = new File([blob], outName, { type: mimeType, lastModified: Date.now() });
+      file._telemetry = `${mp} MP · ${dim.width}×${dim.height} · ${mb} MB`;
+      return file;
+    } finally {
+      if (erasedExportCanvas && erasedExportCanvas !== loaded.img) {
+        erasedExportCanvas.width = 0;
+        erasedExportCanvas.height = 0;
+      }
+      loaded.revoke();
+      if (fLoaded) fLoaded.revoke();
+    }
+  }
+
+  function showReadySheet(files, opts) {
+    pendingShareFiles = files;
+    const isVideo = opts && opts.isVideo;
+    const firstTel = files && files[0] && files[0]._telemetry;
+    if (isVideo) {
+      readyTitle.textContent = 'Vídeo listo para Instagram';
+      readySub.textContent = firstTel
+        ? `${firstTel} · Toca para compartir o guardar.`
+        : 'Toca para abrir Instagram Reels/Feed o guardar en tu dispositivo.';
+      readyDownloadBtn.textContent = 'Guardar vídeo';
+    } else {
+      const labelQuality = exportProfile === 'png'
+        ? 'Master PNG sin pérdida'
+        : (exportProfile === 'original' ? 'Full 42MP (JPEG 100%)' : 'Redes HD');
+      readyTitle.textContent = files.length > 1
+        ? `${files.length} fotos listas en ${labelQuality}`
+        : `Foto lista en ${labelQuality}`;
+      readySub.textContent = firstTel
+        ? `${firstTel} · Toca para abrir Instagram o guardar.`
+        : 'Toca para abrir Instagram, WhatsApp o guardar en tu galería.';
+      readyDownloadBtn.textContent = exportProfile === 'png' ? 'Guardar archivo PNG' : 'Guardar archivo JPEG';
+    }
+    readySheet.classList.remove('is-hidden');
+  }
+
+  function hideReadySheet() {
+    readySheet.classList.add('is-hidden');
+    pendingShareFiles = null;
+  }
+
+  async function shareOrDownloadFiles(files, fromFreshGesture, opts) {
+    const isVideo = opts && opts.isVideo;
+    const firstTel = files && files[0] && files[0]._telemetry;
+    const canWebShare =
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      typeof navigator.canShare === 'function' &&
+      navigator.canShare({ files });
+
+    if (canWebShare) {
+      try {
+        await navigator.share({
+          files,
+          title: 'PaleDot'
+        });
+        hideReadySheet();
+        if (firstTel) showToast(`Listo: ${firstTel}`, 3200);
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          hideReadySheet();
+          return;
+        }
+        if (err && err.name === 'NotAllowedError' && !fromFreshGesture) {
+          showReadySheet(files, opts);
+          return;
+        }
+      }
+    }
+
+    for (let i = 0; i < files.length; i++) {
+      triggerDownload(files[i]);
+      if (files.length > 1 && i < files.length - 1) {
+        await new Promise((r) => setTimeout(r, 320));
+      }
+    }
+    hideReadySheet();
+    if (isVideo) {
+      showToast(firstTel ? `Vídeo guardado: ${firstTel}` : 'Vídeo guardado correctamente', 3400);
+    } else {
+      showToast(
+        files.length > 1
+          ? `${files.length} fotos guardadas (${exportProfile === 'png' ? 'Master PNG' : (exportProfile === 'original' ? 'Full 42MP' : 'Redes HD')})`
+          : (firstTel ? `Guardada: ${firstTel}` : 'Foto guardada correctamente'),
+        3400
+      );
+    }
+  }
+
+  async function exportCurrentPhoto() {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    const copiedCaption = copyCaptionIfEnabled(photo);
+    setBusy(true, exportProfile === 'social' ? 'Preparando Redes HD (máxima calidad)…' : 'Exportando máxima resolución…');
+    await new Promise((r) => requestAnimationFrame(() => r()));
+
+    try {
+      const file = await renderPhotoToFile(photo);
+      setBusy(false);
+      await shareOrDownloadFiles([file], false);
+      if (copiedCaption) {
+        showToast('Caption copiado para Instagram', 2800);
+      }
+    } catch (err) {
+      setBusy(false);
+      showToast(err.message || 'Error al exportar la foto');
+    }
+  }
+
+  async function exportAllPhotos() {
+    if (!photos.length) return;
+    const copiedCaption = copyCaptionIfEnabled(photos[activeIndex] || photos[0]);
+    setBusy(true, `Procesando 1 de ${photos.length}…`);
+    await new Promise((r) => requestAnimationFrame(() => r()));
+
+    const exportedFiles = [];
+    try {
+      for (let i = 0; i < photos.length; i++) {
+        exportStatus.textContent = `Procesando foto ${i + 1} de ${photos.length}…`;
+        await new Promise((r) => requestAnimationFrame(() => r()));
+        const file = await renderPhotoToFile(photos[i]);
+        exportedFiles.push(file);
+      }
+      setBusy(false);
+      await shareOrDownloadFiles(exportedFiles, false);
+      if (copiedCaption) {
+        showToast('Caption copiado para Instagram', 2800);
+      }
+    } catch (err) {
+      setBusy(false);
+      showToast(err.message || 'Error al exportar el lote');
+    }
+  }
+
+  // ---------- Event Bindings ----------
+
+  choosePhotosBtn.addEventListener('click', () => fileInput.click());
+  if (photoHomeBtn) {
+    photoHomeBtn.addEventListener('click', () => {
+      editorScreen.classList.add('is-hidden');
+      welcomeScreen.classList.remove('is-hidden');
+      if (engine && typeof engine.releasePreviewResources === 'function') {
+        engine.releasePreviewResources();
+      }
+    });
+  }
+  addPhotosBtn.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', (e) => handleFilesSelected(e.target.files));
+
+  aiDrawerBtn.addEventListener('click', () => setDrawer('ai'));
+  fxDrawerBtn.addEventListener('click', () => setDrawer('fx'));
+  cropDrawerBtn.addEventListener('click', () => setDrawer('crop'));
+  sharpDrawerBtn.addEventListener('click', () => setDrawer('sharp'));
+  blendDrawerBtn.addEventListener('click', () => setDrawer('blend'));
+  fusionDrawerBtn.addEventListener('click', () => setDrawer('fusion'));
+
+  applyAllBtn.addEventListener('click', applyToAllPhotos);
+  shareBtn.addEventListener('click', exportCurrentPhoto);
+  shareAllBtn.addEventListener('click', exportAllPhotos);
+
+  // AI & Color drawer controls
+  aiAutoBtn.addEventListener('click', applySmartAutoRecipe);
+  aiLightBtn.addEventListener('click', toggleAILight);
+  aiDarkBtn.addEventListener('click', toggleAIDark);
+  aiOffBtn.addEventListener('click', turnAIOff);
+  bwToggleBtn.addEventListener('click', toggleBW);
+
+  subjectPopSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.subjectPop = (parseInt(subjectPopSlider.value, 10) || 0) / 100.0;
+    updateHeaderControls();
+    redrawPreview();
+  });
+
+  skyDramaSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    const v = (parseInt(skyDramaSlider.value, 10) || 0) / 100.0;
+    photo.skyDrama = v;
+    photo.foregroundAnchor = Math.min(1.0, v * 0.72);
+    updateHeaderControls();
+    redrawPreview();
+  });
+
+  ortonGlowSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.ortonGlow = (parseInt(ortonGlowSlider.value, 10) || 0) / 100.0;
+    updateHeaderControls();
+    redrawPreview();
+  });
+
+  aiLightSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.aiLightStrength = (parseInt(aiLightSlider.value, 10) || 0) / 100.0;
+    updateHeaderControls();
+    redrawPreview();
+  });
+  aiLightSlider.addEventListener('change', refreshSwatchesForActivePhoto);
+
+  aiDarkSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.aiDarkStrength = (parseInt(aiDarkSlider.value, 10) || 0) / 100.0;
+    updateHeaderControls();
+    redrawPreview();
+  });
+  aiDarkSlider.addEventListener('change', refreshSwatchesForActivePhoto);
+
+  colorSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.colorSat = (parseInt(colorSlider.value, 10) || 0) / 100.0;
+    updateHeaderControls();
+    redrawPreview();
+  });
+  colorSlider.addEventListener('change', refreshSwatchesForActivePhoto);
+
+  // Creative FX & Object Removal drawer controls
+  fxModeStrip.addEventListener('click', (e) => {
+    const chip = e.target.closest('.fx-chip');
+    if (!chip) return;
+    activeFxTab = chip.dataset.fx || 'glow';
+    if (activeFxTab === 'erase') {
+      eraseBrushActive = true;
+    }
+    updateHeaderControls();
+  });
+
+  fxAiBtn.addEventListener('click', applyNextAiCreativeIdea);
+
+  fxAmountSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    const meta = FX_MODES[activeFxTab];
+    if (!photo || !meta) return;
+    photo[meta.key] = (parseInt(fxAmountSlider.value, 10) || 0) / 100.0;
+    updateHeaderControls();
+    redrawPreview();
+  });
+
+  fxAngleSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    const deg = parseInt(fxAngleSlider.value, 10) || 0;
+    photo.fxMotionAngle = (deg * Math.PI) / 180.0;
+    updateHeaderControls();
+    redrawPreview();
+  });
+
+  fxDoubleFusionBtn.addEventListener('click', () => fusionFileInput.click());
+
+  fxResetBtn.addEventListener('click', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.fxGlow = 0.0;
+    photo.fxMotionBlur = 0.0;
+    photo.fxMotionAngle = 0.0;
+    photo.fxHdr = 0.0;
+    photo.fxFilm = 0.0;
+    photo.fxGrain = -1.0;
+    photo.fxDream = 0.0;
+    photo.fxGaussian = 0.0;
+    photo.fxDoubleExp = 0.0;
+    photo.ortonGlow = 0.0;
+    updateHeaderControls();
+    redrawPreview();
+    showToast('Efectos creativos reiniciados');
+  });
+
+  erasePaintBtn.addEventListener('click', () => {
+    eraseBrushActive = !eraseBrushActive;
+    updateHeaderControls();
+  });
+
+  eraseUndoBtn.addEventListener('click', () => {
+    const photo = photos[activeIndex];
+    if (!photo || !photo.eraseStrokes || !photo.eraseStrokes.length) return;
+    photo.eraseStrokes.pop();
+    rebuildErasedPreview(photo);
+  });
+
+  eraseClearBtn.addEventListener('click', () => {
+    const photo = photos[activeIndex];
+    if (!photo || !photo.eraseStrokes || !photo.eraseStrokes.length) return;
+    photo.eraseStrokes = [];
+    rebuildErasedPreview(photo);
+  });
+
+  eraseSizeSlider.addEventListener('input', () => {
+    eraseBrushSize = parseInt(eraseSizeSlider.value, 10) || 35;
+    eraseSizeVal.textContent = String(eraseBrushSize);
+  });
+
+  // Fusion drawer controls
+  fusionAddBtn.addEventListener('click', () => fusionFileInput.click());
+  fusionFileInput.addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f) {
+      applyFusionFile(f, 'custom', f.name.slice(0, 12), null);
+    }
+    fusionFileInput.value = '';
+  });
+  fusionClearBtn.addEventListener('click', clearFusion);
+
+  function setFusionMode(m) {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.fusionMode = m;
+    updateHeaderControls();
+    redrawPreview();
+  }
+  fusionModeSharp.addEventListener('click', () => setFusionMode(1));
+  fusionModeScreen.addEventListener('click', () => setFusionMode(2));
+  fusionModeMix.addEventListener('click', () => setFusionMode(3));
+  fusionModeDark.addEventListener('click', () => setFusionMode(4));
+
+  fusionSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.fusionAmount = (parseInt(fusionSlider.value, 10) || 0) / 100.0;
+    updateHeaderControls();
+    redrawPreview();
+  });
+
+  function setExportProfile(profile) {
+    exportProfile = (profile === 'original' || profile === 'png') ? profile : 'social';
+    updateHeaderControls();
+    const msgs = {
+      social: 'Redes HD: resolución y nitidez óptimas para IG/WhatsApp',
+      original: 'Full 42MP: RAW Malvar 5×5 + JPEG 100% (20–35 MB)',
+      png: 'Master PNG: resolución 42.4 MP completa sin compresión'
+    };
+    showToast(msgs[exportProfile], 2600);
+  }
+
+  // Crop drawer controls
+  ratioOrigBtn.addEventListener('click', () => setCropRatio('original'));
+  ratio45Btn.addEventListener('click', () => setCropRatio('4:5'));
+  ratio54Btn.addEventListener('click', () => setCropRatio('5:4'));
+  cropResetBtn.addEventListener('click', resetCropTransform);
+  exportSocialBtn.addEventListener('click', () => setExportProfile('social'));
+  exportOrigBtn.addEventListener('click', () => setExportProfile('original'));
+  exportPngBtn.addEventListener('click', () => setExportProfile('png'));
+
+  zoomSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.zoom = parseFloat(zoomSlider.value) || 1.0;
+    cropGrid.classList.remove('is-hidden');
+    updateHeaderControls();
+    redrawPreview();
+  });
+  zoomSlider.addEventListener('change', () => cropGrid.classList.add('is-hidden'));
+
+  angleSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    let deg = parseFloat(angleSlider.value) || 0.0;
+    if (Math.abs(deg) < 0.25) deg = 0.0;
+    photo.angle = deg;
+    cropGrid.classList.remove('is-hidden');
+    updateHeaderControls();
+    redrawPreview();
+  });
+  angleSlider.addEventListener('change', () => cropGrid.classList.add('is-hidden'));
+
+  // Sharpness & Noise drawer controls
+  brushPaintBtn.addEventListener('click', () => {
+    brushMode = brushMode === 'paint' ? null : 'paint';
+    updateHeaderControls();
+  });
+  brushEraseBtn.addEventListener('click', () => {
+    brushMode = brushMode === 'erase' ? null : 'erase';
+    updateHeaderControls();
+  });
+  brushAllBtn.addEventListener('click', paintFullMask);
+  brushClearBtn.addEventListener('click', clearMask);
+
+  sharpSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.sharpStrength = (parseInt(sharpSlider.value, 10) || 0) / 100.0;
+    updateHeaderControls();
+    redrawPreview();
+  });
+
+  deblurSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.deblurStrength = (parseInt(deblurSlider.value, 10) || 0) / 100.0;
+    updateHeaderControls();
+    redrawPreview();
+  });
+
+  denoiseSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.denoise = (parseInt(denoiseSlider.value, 10) || 0) / 100.0;
+    updateHeaderControls();
+    redrawPreview();
+  });
+
+  // Blend drawer controls
+  opacitySlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.intensity = (parseInt(opacitySlider.value, 10) || 0) / 100.0;
+    updateHeaderControls();
+    redrawPreview();
+  });
+
+  opacity2Slider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.intensity2 = (parseInt(opacity2Slider.value, 10) || 0) / 100.0;
+    updateHeaderControls();
+    redrawPreview();
+  });
+
+  // AI suggestion bar
+  aiSugApply.addEventListener('click', applySuggestion);
+  aiSugNext.addEventListener('click', nextSuggestion);
+  aiSugClose.addEventListener('click', dismissSuggestion);
+
+  readyShareBtn.addEventListener('click', () => {
+    if (pendingShareFiles) {
+      const isVid = pendingShareFiles.some((f) => f && f.type && f.type.indexOf('video/') === 0);
+      shareOrDownloadFiles(pendingShareFiles, true, { isVideo: isVid });
+    }
+  });
+
+  readyDownloadBtn.addEventListener('click', async () => {
+    if (!pendingShareFiles) return;
+    const files = pendingShareFiles;
+    const isVid = files.some((f) => f && f.type && f.type.indexOf('video/') === 0);
+    hideReadySheet();
+    for (let i = 0; i < files.length; i++) {
+      triggerDownload(files[i]);
+      if (files.length > 1 && i < files.length - 1) {
+        await new Promise((r) => setTimeout(r, 320));
+      }
+    }
+    showToast(isVid ? 'Vídeo guardado' : (files.length > 1 ? `${files.length} fotos guardadas` : 'JPEG guardado'));
+  });
+
+  // Layers drawer ("Capas") controls
+  if (layersDrawerBtn) {
+    layersDrawerBtn.addEventListener('click', () => setDrawer('layers'));
+  }
+
+  if (layerAddAdjBtn) {
+    layerAddAdjBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      if (!photo || !window.PaleDotLayers) return;
+      window.PaleDotLayers.syncActiveLayerFromPhoto(photo);
+      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      const newLayer = window.PaleDotLayers.createAdjustmentLayer(`Ajuste ${layers.length}`, photo, true);
+      layers.push(newLayer);
+      window.PaleDotLayers.loadLayerIntoPhoto(photo, layers.length - 1);
+      updateHeaderControls();
+      redrawPreview();
+    });
+  }
+
+  if (layerAddImgBtn && layerImageInput) {
+    layerAddImgBtn.addEventListener('click', () => {
+      layerImageInput.click();
+    });
+
+    layerImageInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      layerImageInput.value = '';
+      const photo = photos[activeIndex];
+      if (!file || !photo || !window.PaleDotLayers) return;
+
+      setBusy(true, 'Cargando imagen de capa…');
+      try {
+        let decodedBlob = null;
+        let loaded;
+        if (window.PaleDotRaw && window.PaleDotRaw.isRawFile(file)) {
+          const res = await window.PaleDotRaw.decodeRawFile(file);
+          decodedBlob = res.blob;
+          loaded = { img: res.img, revoke: res.revoke };
+        } else {
+          loaded = await loadImageFromBlobOrFile(file);
+        }
+        window.PaleDotLayers.syncActiveLayerFromPhoto(photo);
+        const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+        const newLayer = window.PaleDotLayers.createImageLayer(`Imagen ${layers.length}`, file, decodedBlob, file.name);
+        newLayer.imageEl = loaded.img;
+        newLayer.imageRevoke = loaded.revoke;
+        layers.push(newLayer);
+        window.PaleDotLayers.loadLayerIntoPhoto(photo, layers.length - 1);
+        updateHeaderControls();
+        redrawPreview();
+      } catch (err) {
+        showToast((err && err.message) || 'No se pudo cargar la capa');
+      } finally {
+        setBusy(false);
+      }
+    });
+  }
+
+  if (layerDupBtn) {
+    layerDupBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      if (!photo || !window.PaleDotLayers) return;
+      window.PaleDotLayers.syncActiveLayerFromPhoto(photo);
+      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      const cur = layers[photo.activeLayerIndex];
+      if (!cur) return;
+      const dup = window.PaleDotLayers.duplicateLayer(cur, `${cur.name} copia`);
+      if (cur.type === 'image' && cur.imageEl) {
+        dup.imageEl = cur.imageEl;
+      }
+      layers.splice(photo.activeLayerIndex + 1, 0, dup);
+      window.PaleDotLayers.loadLayerIntoPhoto(photo, photo.activeLayerIndex + 1);
+      updateHeaderControls();
+      redrawPreview();
+    });
+  }
+
+  if (layerUpBtn) {
+    layerUpBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      if (!photo || !window.PaleDotLayers) return;
+      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      const idx = photo.activeLayerIndex;
+      if (idx >= layers.length - 1) return;
+      const tmp = layers[idx];
+      layers[idx] = layers[idx + 1];
+      layers[idx + 1] = tmp;
+      photo.activeLayerIndex = idx + 1;
+      updateHeaderControls();
+      redrawPreview();
+    });
+  }
+
+  if (layerDownBtn) {
+    layerDownBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      if (!photo || !window.PaleDotLayers) return;
+      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      const idx = photo.activeLayerIndex;
+      if (idx <= 0) return;
+      const tmp = layers[idx];
+      layers[idx] = layers[idx - 1];
+      layers[idx - 1] = tmp;
+      photo.activeLayerIndex = idx - 1;
+      updateHeaderControls();
+      redrawPreview();
+    });
+  }
+
+  if (layerDelBtn) {
+    layerDelBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      if (!photo || !window.PaleDotLayers) return;
+      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      if (layers.length <= 1) return;
+      const idx = photo.activeLayerIndex;
+      const removed = layers.splice(idx, 1)[0];
+      if (removed) {
+        if (removed.maskCanvas) {
+          removed.maskCanvas.width = 0;
+          removed.maskCanvas.height = 0;
+          removed.maskCanvas = null;
+        }
+        if (typeof removed.imageRevoke === 'function') {
+          try { removed.imageRevoke(); } catch (_) {}
+          removed.imageRevoke = null;
+        }
+        removed.imageEl = null;
+      }
+      const nextIdx = Math.max(0, Math.min(layers.length - 1, idx - 1));
+      window.PaleDotLayers.loadLayerIntoPhoto(photo, nextIdx);
+      updateHeaderControls();
+      redrawPreview();
+    });
+  }
+
+  if (layerBlendBtn) {
+    layerBlendBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      if (!photo || !window.PaleDotLayers) return;
+      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      const activeLayer = layers[photo.activeLayerIndex];
+      if (!activeLayer) return;
+      const modes = window.PaleDotLayers.LAYER_BLEND_MODES;
+      const curIdx = modes.findIndex((m) => m.id === activeLayer.blendMode);
+      const nextMode = modes[(curIdx + 1) % modes.length];
+      activeLayer.blendMode = nextMode.id;
+      updateHeaderControls();
+      redrawPreview();
+    });
+  }
+
+  if (layerMaskPaintBtn) {
+    layerMaskPaintBtn.addEventListener('click', () => {
+      layerMaskBrushActive = !layerMaskBrushActive;
+      if (layerMaskBrushActive) {
+        showToast('Pinta sobre la foto para revelar esta capa', 2200);
+      }
+      updateHeaderControls();
+    });
+  }
+
+  if (layerMaskClearBtn) {
+    layerMaskClearBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      if (!photo || !window.PaleDotLayers) return;
+      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      const activeLayer = layers[photo.activeLayerIndex];
+      if (!activeLayer) return;
+      if (activeLayer.maskCanvas) {
+        activeLayer.maskCanvas.getContext('2d').clearRect(0, 0, 512, 512);
+      }
+      activeLayer.hasMask = false;
+      updateHeaderControls();
+      redrawPreview();
+    });
+  }
+
+  if (layerOpacitySlider) {
+    layerOpacitySlider.addEventListener('input', () => {
+      const photo = photos[activeIndex];
+      if (!photo || !window.PaleDotLayers) return;
+      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      const activeLayer = layers[photo.activeLayerIndex];
+      if (!activeLayer) return;
+      activeLayer.opacity = (parseInt(layerOpacitySlider.value, 10) || 0) / 100.0;
+      updateHeaderControls();
+      redrawPreview();
+    });
+  }
+
+  window.addEventListener('resize', () => {
+    syncEditorialStage();
+    syncLayerCompositeBounds();
+  });
+
+  // ---------- 1. Custom Transparent PNG Logo (localStorage) ----------
+
+  function setCustomLogoFromDataUrl(dataUrl) {
+    customLogoDataUrl = dataUrl || '';
+    if (!customLogoDataUrl) {
+      customLogoImg = null;
+      syncEditorialStage();
+      updateHeaderControls();
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      customLogoImg = img;
+      syncEditorialStage();
+      updateHeaderControls();
+    };
+    img.onerror = () => {
+      customLogoImg = null;
+      customLogoDataUrl = '';
+    };
+    img.src = customLogoDataUrl;
+  }
+
+  function loadStoredCustomLogo() {
+    try {
+      const saved = localStorage.getItem(CUSTOM_LOGO_STORAGE_KEY);
+      if (saved) setCustomLogoFromDataUrl(saved);
+    } catch (_) {}
+  }
+
+  function toggleEditorialFrame() {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.frameEnabled = !photo.frameEnabled;
+    updateHeaderControls();
+    syncEditorialStage();
+  }
+
+  function togglePaleDotStamp() {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    photo.stampEnabled = photo.stampEnabled === false ? true : false;
+    updateHeaderControls();
+    syncEditorialStage();
+  }
+
+  if (frameToggleBtn) frameToggleBtn.addEventListener('click', toggleEditorialFrame);
+  if (quickFrameBtn) quickFrameBtn.addEventListener('click', toggleEditorialFrame);
+  if (stampToggleBtn) stampToggleBtn.addEventListener('click', togglePaleDotStamp);
+
+  if (frameIvoryBtn) {
+    frameIvoryBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      if (!photo) return;
+      photo.frameStyle = 'ivory';
+      photo.frameEnabled = true;
+      updateHeaderControls();
+      syncEditorialStage();
+    });
+  }
+
+  if (frameGraphiteBtn) {
+    frameGraphiteBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      if (!photo) return;
+      photo.frameStyle = 'graphite';
+      photo.frameEnabled = true;
+      updateHeaderControls();
+      syncEditorialStage();
+    });
+  }
+
+  if (frameTitleInput) {
+    frameTitleInput.addEventListener('input', () => {
+      const photo = photos[activeIndex];
+      if (!photo) return;
+      photo.frameTitle = frameTitleInput.value;
+      if (photo.frameEnabled) syncEditorialStage();
+    });
+  }
+
+  if (stampLogoBtn && customLogoInput) {
+    stampLogoBtn.addEventListener('click', () => customLogoInput.click());
+    customLogoInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      customLogoInput.value = '';
+      if (!file) return;
+      try {
+        const loaded = await loadImageFromBlobOrFile(file);
+        const natW = loaded.img.naturalWidth || loaded.img.width || 256;
+        const natH = loaded.img.naturalHeight || loaded.img.height || 256;
+        const scale = Math.min(1.0, 512 / Math.max(natW, natH));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(natW * scale));
+        c.height = Math.max(1, Math.round(natH * scale));
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, c.width, c.height);
+        ctx.drawImage(loaded.img, 0, 0, c.width, c.height);
+        const pngData = c.toDataURL('image/png');
+        c.width = 0;
+        c.height = 0;
+        loaded.revoke();
+        localStorage.setItem(CUSTOM_LOGO_STORAGE_KEY, pngData);
+        setCustomLogoFromDataUrl(pngData);
+        if (photos[activeIndex]) {
+          photos[activeIndex].stampEnabled = true;
+        }
+        showToast('Logo PNG guardado para tus exportaciones', 2400);
+      } catch (err) {
+        showToast((err && err.message) || 'No se pudo cargar el logo PNG');
+      }
+    });
+  }
+
+  if (stampLogoResetBtn) {
+    stampLogoResetBtn.addEventListener('click', () => {
+      try {
+        localStorage.removeItem(CUSTOM_LOGO_STORAGE_KEY);
+      } catch (_) {}
+      setCustomLogoFromDataUrl('');
+      showToast('Emblema PaleDot restaurado');
+    });
+  }
+
+  // ---------- 2. Optional Caption Generator & Clipboard Copy ----------
+
+  const CAPTION_PHRASES = {
+    nature: [
+      'Silencio natural bajo la luz exacta del instante.',
+      'Instante salvaje en calma — forma, detalle y horizonte.',
+      'Respirar el paisaje antes de que cambie la luz.'
+    ],
+    minimal: [
+      'Geometría y pausa entre líneas urbanas.',
+      'Menos ruido visual, más intención en cada sombra.',
+      'Paso fugaz detenido en tono neutro.'
+    ],
+    light: [
+      'La atmósfera escribe la escena antes que el color.',
+      'Luces bajas, textura suave y aire en calma.',
+      'El instante exacto en que la luz toca la materia.'
+    ],
+    custom: []
+  };
+
+  function getActivePhraseText() {
+    if (captionCategory === 'custom') {
+      return captionCustomText;
+    }
+    const list = CAPTION_PHRASES[captionCategory] || CAPTION_PHRASES.nature;
+    return list[captionPhraseIdx % list.length] || '';
+  }
+
+  function buildActiveCaptionText(photo) {
+    const bodyText = (captionTextInput && captionTextInput.value ? captionTextInput.value : getActivePhraseText()).trim();
+    if (!captionIncludeExif || !photo) return bodyText;
+    const meta = window.PaleDotEngine && window.PaleDotEngine.formatExifMetadata
+      ? window.PaleDotEngine.formatExifMetadata(photo.exif, photo.file && photo.file.lastModified)
+      : null;
+    const exifLine = meta && meta.fullCaptionExif ? meta.fullCaptionExif : '';
+    if (!exifLine) return bodyText;
+    return bodyText ? `${bodyText}\n${exifLine}` : exifLine;
+  }
+
+  function copyCaptionIfEnabled(photo) {
+    if (!captionEnabled) return false;
+    const text = buildActiveCaptionText(photo);
+    if (!text) return false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(
+        () => showToast('Caption copiado para Instagram', 2600),
+        () => fallbackCopyText(text)
+      );
+      return true;
+    }
+    return fallbackCopyText(text);
+  }
+
+  function fallbackCopyText(text) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (ok) showToast('Caption copiado para Instagram', 2600);
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function renderCaptionDrawerUI() {
+    if (!captionDrawer) return;
+    [capCatNature, capCatMinimal, capCatLight, capCatCustom].forEach((btn) => {
+      if (!btn) return;
+      btn.classList.toggle('is-active', btn.dataset.capCat === captionCategory);
+    });
+    if (captionExifBtn) {
+      captionExifBtn.classList.toggle('is-active', !!captionIncludeExif);
+    }
+
+    if (captionPhrasesStrip) {
+      captionPhrasesStrip.innerHTML = '';
+      const list = CAPTION_PHRASES[captionCategory] || [];
+      list.forEach((phrase, idx) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'blend-chip' + (idx === captionPhraseIdx ? ' is-active' : '');
+        chip.textContent = phrase.length > 36 ? phrase.slice(0, 34) + '…' : phrase;
+        chip.title = phrase;
+        chip.addEventListener('click', () => {
+          captionPhraseIdx = idx;
+          if (captionTextInput) captionTextInput.value = phrase;
+          renderCaptionDrawerUI();
+        });
+        captionPhrasesStrip.appendChild(chip);
+      });
+    }
+
+    if (captionTextInput && document.activeElement !== captionTextInput) {
+      captionTextInput.value = getActivePhraseText();
+    }
+
+    if (captionExifPreview) {
+      const photo = photos[activeIndex];
+      const meta = photo && window.PaleDotEngine && window.PaleDotEngine.formatExifMetadata
+        ? window.PaleDotEngine.formatExifMetadata(photo.exif, photo.file && photo.file.lastModified)
+        : null;
+      const line = captionIncludeExif && meta && meta.fullCaptionExif ? meta.fullCaptionExif : '';
+      captionExifPreview.textContent = line ? `EXIF incluido: ${line}` : '';
+      captionExifPreview.classList.toggle('is-hidden', !line);
+    }
+  }
+
+  function setCaptionCategory(cat) {
+    captionCategory = cat || 'nature';
+    captionPhraseIdx = 0;
+    if (captionTextInput) {
+      captionTextInput.value = getActivePhraseText();
+      if (captionCategory === 'custom') {
+        captionTextInput.focus();
+      }
+    }
+    renderCaptionDrawerUI();
+  }
+
+  if (captionToggleBtn) {
+    captionToggleBtn.addEventListener('click', () => {
+      if (!captionEnabled) {
+        captionEnabled = true;
+        if (openDrawer !== 'caption') setDrawer('caption');
+        else updateHeaderControls();
+      } else {
+        setDrawer('caption');
+      }
+    });
+  }
+
+  if (captionOffBtn) {
+    captionOffBtn.addEventListener('click', () => {
+      captionEnabled = false;
+      if (openDrawer === 'caption') setDrawer('caption');
+      else updateHeaderControls();
+      showToast('Caption desactivado');
+    });
+  }
+
+  [capCatNature, capCatMinimal, capCatLight, capCatCustom].forEach((btn) => {
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      captionEnabled = true;
+      setCaptionCategory(btn.dataset.capCat);
+      updateHeaderControls();
+    });
+  });
+
+  if (captionTextInput) {
+    captionTextInput.addEventListener('input', () => {
+      captionEnabled = true;
+      captionCategory = 'custom';
+      captionCustomText = captionTextInput.value;
+      [capCatNature, capCatMinimal, capCatLight, capCatCustom].forEach((b) => {
+        if (b) b.classList.toggle('is-active', b.dataset.capCat === 'custom');
+      });
+      if (captionPhrasesStrip) captionPhrasesStrip.innerHTML = '';
+    });
+  }
+
+  if (captionExifBtn) {
+    captionExifBtn.addEventListener('click', () => {
+      captionIncludeExif = !captionIncludeExif;
+      renderCaptionDrawerUI();
+    });
+  }
+
+  // ---------- 3. Welcome FTP Folder Auto-Watcher ----------
+
+  const FTP_PHOTO_RE = /\.(jpe?g|arw)$/i;
+
+  function updateFtpWatchButtonUI() {
+    if (!ftpWatchBtn || !ftpWatchLabel || !ftpWatchDot) return;
+    const watching = !!ftpWatchTimer && !!ftpWatchDirHandle;
+    ftpWatchBtn.classList.toggle('is-watching', watching);
+    ftpWatchDot.classList.toggle('is-hidden', !watching);
+    ftpWatchLabel.textContent = watching
+      ? `Vigilando FTP: ${ftpWatchDirHandle.name}`
+      : 'Vigilar carpeta FTP';
+  }
+
+  function stopFtpWatcher(silent) {
+    if (ftpWatchTimer) {
+      clearInterval(ftpWatchTimer);
+      ftpWatchTimer = null;
+    }
+    ftpWatchDirHandle = null;
+    ftpSeenFiles.clear();
+    ftpPollBusy = false;
+    updateFtpWatchButtonUI();
+    if (!silent) showToast('Vigilancia FTP detenida');
+  }
+
+  async function scanFtpDirectoryBaseline(dirHandle) {
+    const map = new Map();
+    for await (const entry of dirHandle.values()) {
+      if (entry.kind !== 'file' || entry.name.startsWith('.') || !FTP_PHOTO_RE.test(entry.name)) continue;
+      try {
+        const f = await entry.getFile();
+        map.set(entry.name, f.lastModified || 0);
+      } catch (_) {}
+    }
+    return map;
+  }
+
+  async function pollFtpDirectory() {
+    if (!ftpWatchDirHandle || ftpPollBusy) return;
+    if (!exportOverlay.classList.contains('is-hidden')) return;
+    ftpPollBusy = true;
+    try {
+      const candidates = [];
+      for await (const entry of ftpWatchDirHandle.values()) {
+        if (entry.kind !== 'file' || entry.name.startsWith('.') || !FTP_PHOTO_RE.test(entry.name)) continue;
+        let f;
+        try {
+          f = await entry.getFile();
+        } catch (_) {
+          continue;
+        }
+        if (!f || f.size <= 0) continue;
+        const prevMod = ftpSeenFiles.get(entry.name);
+        if (prevMod === undefined || (f.lastModified && f.lastModified > prevMod)) {
+          candidates.push({ entry, file: f });
+        }
+      }
+
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => (a.file.lastModified || 0) - (b.file.lastModified || 0));
+        const newest = candidates[candidates.length - 1];
+        // Wait 250ms and confirm size stopped growing so partially-written FTP ARW/JPG isn't opened mid-transfer
+        await new Promise((r) => setTimeout(r, 250));
+        const recheck = await newest.entry.getFile();
+        if (recheck && recheck.size === newest.file.size && recheck.size > 0) {
+          ftpSeenFiles.set(newest.entry.name, recheck.lastModified || newest.file.lastModified || Date.now());
+          showToast(`FTP · Nuevo archivo: ${recheck.name}`, 2400);
+          await handleFilesSelected([recheck]);
+        }
+      }
+    } catch (err) {
+      if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
+        stopFtpWatcher(true);
+        showToast('Permiso de carpeta FTP revocado');
+      }
+    } finally {
+      ftpPollBusy = false;
+    }
+  }
+
+  async function toggleFtpWatcher() {
+    if (ftpWatchTimer) {
+      stopFtpWatcher(false);
+      return;
+    }
+    if (typeof window.showDirectoryPicker !== 'function') {
+      showToast('Disponible en Chrome Android / HTTPS con soporte de carpetas locales.', 3400);
+      return;
+    }
+    try {
+      const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+      if (!dirHandle) return;
+      ftpWatchDirHandle = dirHandle;
+      ftpSeenFiles = await scanFtpDirectoryBaseline(dirHandle);
+      ftpWatchTimer = setInterval(pollFtpDirectory, 2000);
+      updateFtpWatchButtonUI();
+      showToast(`Vigilando "${dirHandle.name}" cada 2 s…`, 2800);
+    } catch (err) {
+      if (!err || err.name !== 'AbortError') {
+        showToast('No se pudo abrir la carpeta FTP');
+      }
+    }
+  }
+
+  if (ftpWatchBtn) {
+    ftpWatchBtn.addEventListener('click', toggleFtpWatcher);
+  }
+
+  loadStoredCustomLogo();
+
+  readyCloseBtn.addEventListener('click', hideReadySheet);
+
+  window.PaleDotShared = {
+    showToast,
+    setBusy,
+    setExportProgress,
+    showReadySheet,
+    shareOrDownloadFiles,
+    triggerDownload
+  };
+
+  document.addEventListener(
+    'touchmove',
+    (e) => {
+      if (!e.target.closest('.film-strip, .thumb-strip, .blend-strip, .fx-mode-strip, .layers-list, .caption-cat-group, .fuji-slider, .quick-controls, .video-timeline, .video-quick-bar, #video-preview-wrapper')) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+
+  // ---------- Init & Service Worker ----------
+
+  buildFilmStrip();
+  buildBlendStrip();
+
+  requestAnimationFrame(() => {
+    try {
+      ensureEngine();
+    } catch (err) {
+      showToast(err.message || 'WebGL no compatible');
+    }
+  });
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+})();
