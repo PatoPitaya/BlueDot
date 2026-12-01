@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PaleDot — The Pale Blue Dot · Servidor Local Wi-Fi + Generador QR sin dependencias externas.
+BlueDot · Servidor Local Wi-Fi + Generador QR sin dependencias externas.
 Sirve la PWA en 0.0.0.0:8080, detecta la IP local de la PC y muestra un código QR
 grande tanto en la terminal como en una ventana Tkinter limpia.
 """
@@ -422,7 +422,7 @@ def detect_lan_ip():
     return "127.0.0.1"
 
 
-class PaleDotHTTPHandler(SimpleHTTPRequestHandler):
+class BlueDotHTTPHandler(SimpleHTTPRequestHandler):
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,
         ".js": "application/javascript; charset=utf-8",
@@ -549,7 +549,7 @@ class PaleDotHTTPHandler(SimpleHTTPRequestHandler):
 
 def create_server(directory, preferred_port=8080):
     mimetypes.init()
-    handler_cls = partial(PaleDotHTTPHandler, directory=directory)
+    handler_cls = partial(BlueDotHTTPHandler, directory=directory)
     for port in (preferred_port, preferred_port + 1, 0):
         try:
             httpd = ThreadingHTTPServer(("0.0.0.0", port), handler_cls)
@@ -567,7 +567,7 @@ def launch_qr_window(matrix, url, on_close):
     import tkinter as tk
 
     root = tk.Tk()
-    root.title("PaleDot — The Pale Blue Dot · Abrir en celular")
+    root.title("BlueDot · Abrir en celular")
     root.configure(bg="#1B1D1E")
     root.resizable(False, False)
 
@@ -583,7 +583,7 @@ def launch_qr_window(matrix, url, on_close):
     title_row.pack(pady=(0, 2))
     tk.Label(
         title_row,
-        text="PaleDot",
+        text="BlueDot",
         font=("Georgia", 18),
         fg="#F2EFEA",
         bg="#1B1D1E",
@@ -594,7 +594,7 @@ def launch_qr_window(matrix, url, on_close):
 
     tk.Label(
         frame,
-        text="THE PALE BLUE DOT",
+        text="BLUEDOT",
         font=("Consolas", 8),
         fg="#8FA395",
         bg="#1B1D1E",
@@ -689,6 +689,13 @@ def launch_qr_window(matrix, url, on_close):
 
 
 def main():
+    # Windows consoles default to cp1252 and crash on the QR block glyphs.
+    # Force UTF-8 with replacement so the server always starts.
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
     app_dir = os.path.dirname(os.path.abspath(__file__))
     httpd, port = create_server(app_dir, preferred_port=8080)
     lan_ip = detect_lan_ip()
@@ -696,12 +703,15 @@ def main():
     matrix = encode_qr(url)
 
     print("=" * 56)
-    print("  PALEDOT — THE PALE BLUE DOT · SERVIDOR LOCAL WIFI")
+    print("  BLUEDOT · SERVIDOR LOCAL WIFI")
     print("=" * 56)
     print(f"  URL para tu celular:  {url}")
     print("  Escanea el QR con la cámara de tu iPhone o Android:")
     print()
-    print(render_qr_terminal(matrix, border=2))
+    try:
+        print(render_qr_terminal(matrix, border=2))
+    except UnicodeEncodeError:
+        print("  (Esta consola no puede dibujar el QR: abre la URL de arriba en el celular)")
     print()
     print("  * Asegúrate de que PC y celular estén en el mismo Wi-Fi.")
     print("  * Si Windows Firewall pregunta, pulsa 'Permitir acceso'.")

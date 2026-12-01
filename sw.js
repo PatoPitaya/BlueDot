@@ -1,4 +1,4 @@
-const CACHE_NAME = 'paledot-v12';
+const CACHE_NAME = 'bluedot-v18';
 const ASSETS = [
   './',
   './index.html',
@@ -45,10 +45,14 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (event.request.mode === 'navigate') {
+    // Network-first for the app shell: a deploy must win over the cached HTML,
+    // otherwise the page keeps loading old scripts. Cache is the offline fallback.
     event.respondWith(
-      caches.match('./index.html').then((cached) => {
-        return cached || fetch(event.request).catch(() => caches.match('./index.html'));
-      })
+      fetch(event.request).then((response) => {
+        const clone = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone)).catch(() => {});
+        return response;
+      }).catch(() => caches.match('./index.html').then((cached) => cached || caches.match('./')))
     );
     return;
   }

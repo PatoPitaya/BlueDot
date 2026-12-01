@@ -1,5 +1,5 @@
 /**
- * PaleDot — Non-Destructive Multi-Layer Compositor ("Capas")
+ * BlueDot — Non-Destructive Multi-Layer Compositor ("Capas")
  * Supports unlimited Adjustment Layers and Image Overlay Layers with:
  * - Visibility toggle, Opacity (0-100%), Blend Modes (Normal, Soft Light, Screen, Multiply, Overlay)
  * - Painted alpha layer masks anchored in full-image coordinates
@@ -404,7 +404,7 @@
 
     const fullW = baseSourceImg.naturalWidth || baseSourceImg.width;
     const fullH = baseSourceImg.naturalHeight || baseSourceImg.height;
-    const st = global.PaleDotEngine.computeTransformState(
+    const st = global.BlueDotEngine.computeTransformState(
       fullW,
       fullH,
       baseExportOpts.cropMode || 'original',
@@ -497,7 +497,7 @@
 
       scratch.width = 0;
       scratch.height = 0;
-      return await global.PaleDotEngine.finalizeCanvasBlob(
+      return await global.BlueDotEngine.finalizeCanvasBlob(
         masterCanvas,
         outW,
         outH,
@@ -513,7 +513,7 @@
     }
   }
 
-  global.PaleDotLayers = {
+  global.BlueDotLayers = {
     LAYER_BLEND_MODES,
     ADJUSTMENT_KEYS,
     createAdjustmentLayer,

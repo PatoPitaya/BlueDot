@@ -1,6 +1,6 @@
 /**
- * PaleDot Video Engine — WebGL 1.0 / GLSL ES 1.00 GPU Engine for Sony A7R III
- * Unified inside PaleDot — The Pale Blue Dot (paledot-v11).
+ * BlueDot Video Engine — WebGL 1.0 / GLSL ES 1.00 GPU Engine for Sony A7R III
+ * Unified inside BlueDot.
  *
  * Features:
  * - Strict WebGL 1.0 / GLSL ES 1.00 compatibility (iOS Safari & Android Chrome)
@@ -217,8 +217,8 @@
     if (presetId === 'acros-bw') {
       return generateAcrosLUTData();
     }
-    if (global.PaleDotEngine && typeof global.PaleDotEngine.generateLUTData === 'function') {
-      return global.PaleDotEngine.generateLUTData(presetId);
+    if (global.BlueDotEngine && typeof global.BlueDotEngine.generateLUTData === 'function') {
+      return global.BlueDotEngine.generateLUTData(presetId);
     }
     return generateAcrosLUTData();
   }
@@ -655,7 +655,7 @@
     return prog;
   }
 
-  class PaleDotVideoEngine {
+  class BlueDotVideoEngine {
     constructor(canvas) {
       this.canvas = canvas;
       this.gl = null;
@@ -995,7 +995,7 @@
       let tempEngine = null;
 
       try {
-        tempEngine = new PaleDotVideoEngine(offCanvas);
+        tempEngine = new BlueDotVideoEngine(offCanvas);
         const srcRatio = videoEl.videoWidth / Math.max(1, videoEl.videoHeight);
         // Center square crop preview on each thumbnail
         const vw = videoEl.videoWidth;
@@ -1067,7 +1067,7 @@
     }
   }
 
-  PaleDotVideoEngine.computeVideoCropUV = computeVideoCropUV;
+  BlueDotVideoEngine.computeVideoCropUV = computeVideoCropUV;
   global.VIDEO_PRESETS = VIDEO_PRESETS;
-  global.PaleDotVideoEngine = PaleDotVideoEngine;
+  global.BlueDotVideoEngine = BlueDotVideoEngine;
 })(window);

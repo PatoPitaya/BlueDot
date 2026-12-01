@@ -1,5 +1,5 @@
 /**
- * PaleDot — The Pale Blue Dot · Mobile Controller & PWA Logic
+ * BlueDot · Mobile Controller & PWA Logic
  * Supports:
  * - Non-destructive Multi-Layer Editing ("Capas": adjustment & image layers, blend modes, opacity, masks)
  * - Combinable Dual AI ("✦ IA Luz" + "☾ IA Dark") with independent 0-100% sliders + Color / Panchromatic B&W (0-180%)
@@ -201,7 +201,7 @@
   const toastEl             = document.getElementById('toast');
 
   // App State
-  const CUSTOM_LOGO_STORAGE_KEY = 'paledot_custom_logo_v1';
+  const CUSTOM_LOGO_STORAGE_KEY = 'bluedot_custom_logo_v1';
   let customLogoImg = null;
   let customLogoDataUrl = '';
   let captionEnabled = false; // Opcional: DESACTIVADO por defecto
@@ -311,18 +311,18 @@
     if (photo.decodedBlob) {
       return loadImageFromBlobOrFile(photo.decodedBlob);
     }
-    if (window.PaleDotRaw && window.PaleDotRaw.isRawFile(photo.file)) {
-      const res = await window.PaleDotRaw.decodeRawFile(photo.file);
+    if (window.BlueDotRaw && window.BlueDotRaw.isRawFile(photo.file)) {
+      const res = await window.BlueDotRaw.decodeRawFile(photo.file);
       photo.isRaw = true;
       photo.rawMode = res.rawMode;
       photo.exif = res.exif;
       photo.decodedBlob = res.blob;
       return { img: res.img, revoke: res.revoke };
     }
-    if (!photo.exif && window.PaleDotRaw) {
+    if (!photo.exif && window.BlueDotRaw) {
       try {
         const headBuf = await photo.file.slice(0, 262144).arrayBuffer();
-        photo.exif = window.PaleDotRaw.parseJpegExif(headBuf);
+        photo.exif = window.BlueDotRaw.parseJpegExif(headBuf);
       } catch (_) {}
     }
     return loadImageFromBlobOrFile(photo.file);
@@ -333,8 +333,8 @@
     if (photo.fusionDecodedBlob) {
       return loadImageFromBlobOrFile(photo.fusionDecodedBlob);
     }
-    if (window.PaleDotRaw && window.PaleDotRaw.isRawFile(photo.fusionFile)) {
-      const res = await window.PaleDotRaw.decodeRawFile(photo.fusionFile);
+    if (window.BlueDotRaw && window.BlueDotRaw.isRawFile(photo.fusionFile)) {
+      const res = await window.BlueDotRaw.decodeRawFile(photo.fusionFile);
       photo.fusionDecodedBlob = res.blob;
       return { img: res.img, revoke: res.revoke };
     }
@@ -375,7 +375,7 @@
     const expTag = exportProfile === 'png'
       ? '_Master.png'
       : (exportProfile === 'original' ? '_Full42MP.jpg' : '_RedesHD.jpg');
-    return `${base}_PaleDot_${p1.slug}${mixTag}${aiTag}${bwTag}${fusTag}${frameTag}${modeInfo.suffix}${expTag}`;
+    return `${base}_BlueDot_${p1.slug}${mixTag}${aiTag}${bwTag}${fusTag}${frameTag}${modeInfo.suffix}${expTag}`;
   }
 
   function triggerDownload(file) {
@@ -393,7 +393,7 @@
     if (!photo.cropOffsets) photo.cropOffsets = {};
     if (!photo.cropOffsets[mode]) {
       if (mode !== 'original' && photo.aiProfile && photo.aiProfile.natW && photo.aiProfile.natH) {
-        photo.cropOffsets[mode] = window.PaleDotEngine.computeSmartOffsetForCrop(
+        photo.cropOffsets[mode] = window.BlueDotEngine.computeSmartOffsetForCrop(
           photo.aiProfile.natW,
           photo.aiProfile.natH,
           mode,
@@ -513,6 +513,16 @@
       if (!ref) return;
       ref.btn.classList.toggle('is-active', preset.id === presetId);
     });
+
+    const activeRef = filmCardRefs[presetId];
+    if (!activeRef || !filmStrip.clientWidth) return;
+    const cardBox = activeRef.btn.getBoundingClientRect();
+    const stripBox = filmStrip.getBoundingClientRect();
+    const delta = (cardBox.left - stripBox.left) - (stripBox.width - cardBox.width) / 2;
+    if (Math.abs(delta) > 2) {
+      const maxScroll = Math.max(0, filmStrip.scrollWidth - filmStrip.clientWidth);
+      filmStrip.scrollLeft = Math.min(maxScroll, Math.max(0, filmStrip.scrollLeft + delta));
+    }
   }
 
   function updateBlendSelection(preset2Id) {
@@ -626,6 +636,15 @@
     if (layersDrawerBtn) layersDrawerBtn.classList.toggle('is-open', openDrawer === 'layers');
     if (captionToggleBtn) captionToggleBtn.classList.toggle('is-open', openDrawer === 'caption');
 
+    [
+      [aiDrawerBtn, 'ai'], [fxDrawerBtn, 'fx'], [cropDrawerBtn, 'crop'],
+      [sharpDrawerBtn, 'sharp'], [blendDrawerBtn, 'blend'],
+      [fusionDrawerBtn, 'fusion'], [layersDrawerBtn, 'layers'],
+      [captionToggleBtn, 'caption']
+    ].forEach(([button, drawer]) => {
+      if (button) button.setAttribute('aria-expanded', String(openDrawer === drawer));
+    });
+
     if (openDrawer === 'sharp') {
       brushMode = brushMode || 'paint';
     } else {
@@ -648,9 +667,25 @@
     requestAnimationFrame(() => syncEditorialStage());
   }
 
+  // Resolves the WebGL engine constructor defensively. An installed PWA can run
+  // a cached controller next to a freshly updated engine bundle, so both the
+  // current and the legacy global names are accepted, and only real
+  // constructors are used (never an object or an already-created instance).
+  function resolveEngineClass() {
+    const candidates = [window.BlueDotEngine, window.PaleDotEngine];
+    for (let i = 0; i < candidates.length; i++) {
+      if (typeof candidates[i] === 'function') return candidates[i];
+    }
+    return null;
+  }
+
   function ensureEngine() {
     if (!engine) {
-      engine = new window.PaleDotEngine(previewCanvas);
+      const EngineClass = resolveEngineClass();
+      if (!EngineClass) {
+        throw new Error('Motor WebGL no disponible. Cierra y vuelve a abrir BlueDot para actualizar la caché.');
+      }
+      engine = new EngineClass(previewCanvas);
       engine.setContextCallbacks(
         () => showToast('Liberando memoria GPU móvil…', 2200),
         () => {
@@ -719,16 +754,16 @@
     aiDrawerBtn.classList.remove('pill-btn--ai', 'pill-btn--dark', 'pill-btn--dual', 'is-active');
     if (lightPct > 0 && darkPct > 0) {
       aiDrawerBtn.classList.add('pill-btn--dual', 'is-active');
-      aiDrawerBtn.textContent = `✦☾ ${lightPct}/${darkPct}`;
+      aiDrawerBtn.textContent = `${lightPct}/${darkPct}`;
     } else if (darkPct > 0) {
       aiDrawerBtn.classList.add('pill-btn--dark', 'is-active');
-      aiDrawerBtn.textContent = darkPct < 100 ? `☾ Dark ${darkPct}%` : '☾ IA Dark';
+      aiDrawerBtn.textContent = darkPct < 100 ? `Dark ${darkPct}%` : 'IA Dark';
     } else if (lightPct > 0) {
       aiDrawerBtn.classList.add('pill-btn--ai', 'is-active');
-      aiDrawerBtn.textContent = lightPct < 100 ? `✦ Luz ${lightPct}%` : '✦ IA Luz';
+      aiDrawerBtn.textContent = lightPct < 100 ? `Luz ${lightPct}%` : 'IA Luz';
     } else {
       aiDrawerBtn.classList.add('pill-btn--ai');
-      aiDrawerBtn.textContent = 'IA: OFF';
+      aiDrawerBtn.textContent = 'IA OFF';
     }
 
     aiLightBtn.classList.toggle('is-active', lightPct > 0);
@@ -786,7 +821,7 @@
       aiSuggestionBar.classList.add('is-hidden');
     }
 
-    // Crop, Editorial Frame, Sello PaleDot & Caption Sync
+    // Crop, Editorial Frame, Sello BlueDot & Caption Sync
     const isModifiedCrop = photo.cropMode !== 'original' || photo.zoom > 1.01 || Math.abs(photo.angle) > 0.05 || !!photo.frameEnabled;
     cropDrawerBtn.classList.toggle('is-active', isModifiedCrop);
     if (photo.cropMode !== 'original') {
@@ -830,7 +865,7 @@
     if (stampToggleBtn) {
       const stampOn = photo.stampEnabled !== false;
       stampToggleBtn.classList.toggle('is-active', stampOn);
-      stampToggleBtn.textContent = stampOn ? 'Sello PaleDot ✓' : 'Sello PaleDot';
+      stampToggleBtn.textContent = stampOn ? 'Sello BlueDot ✓' : 'Sello BlueDot';
     }
     if (stampLogoBtn) {
       stampLogoBtn.textContent = customLogoDataUrl ? 'Logo PNG ✓' : 'Logo PNG';
@@ -938,7 +973,7 @@
       }
     });
     fxDrawerBtn.classList.toggle('is-soft', activeFxCount > 0);
-    fxDrawerBtn.textContent = activeFxCount > 0 ? `✦ Efectos (${activeFxCount})` : '✦ Efectos';
+    fxDrawerBtn.textContent = activeFxCount > 0 ? `Efectos (${activeFxCount})` : 'Efectos';
 
     if (fxModeStrip) {
       const chips = fxModeStrip.querySelectorAll('.fx-chip');
@@ -995,11 +1030,11 @@
     refreshThumbStripDots();
 
     // Layers Drawer & Button Sync ("Capas")
-    if (window.PaleDotLayers && layersDrawerBtn) {
-      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+    if (window.BlueDotLayers && layersDrawerBtn) {
+      const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
       const count = layers.length;
       const activeLayer = layers[photo.activeLayerIndex] || layers[0];
-      const isMulti = window.PaleDotLayers.hasActiveMultiLayers(photo);
+      const isMulti = window.BlueDotLayers.hasActiveMultiLayers(photo);
       layersDrawerBtn.classList.toggle('is-soft', isMulti);
       layersDrawerBtn.textContent = count > 1 ? `Capas (${count})` : 'Capas';
 
@@ -1007,7 +1042,7 @@
         const opPct = Math.round((typeof activeLayer.opacity === 'number' ? activeLayer.opacity : 1.0) * 100);
         layerOpacitySlider.value = String(opPct);
         layerOpacityVal.textContent = `${opPct}%`;
-        const modes = window.PaleDotLayers.LAYER_BLEND_MODES;
+        const modes = window.BlueDotLayers.LAYER_BLEND_MODES;
         const mObj = modes.find((m) => m.id === activeLayer.blendMode) || modes[0];
         layerBlendBtn.textContent = `Modo: ${mObj.label}`;
         layerMaskPaintBtn.classList.toggle('is-active', !!layerMaskBrushActive);
@@ -1097,8 +1132,8 @@
       editorialTopMeta.classList.remove('is-hidden');
       editorialBotMeta.classList.remove('is-hidden');
 
-      const meta = window.PaleDotEngine && window.PaleDotEngine.formatExifMetadata
-        ? window.PaleDotEngine.formatExifMetadata(photo.exif, photo.file && photo.file.lastModified)
+      const meta = window.BlueDotEngine && window.BlueDotEngine.formatExifMetadata
+        ? window.BlueDotEngine.formatExifMetadata(photo.exif, photo.file && photo.file.lastModified)
         : { dateStr: '', gearLine: '', paramsLine: '' };
       if (editorialDateOut) editorialDateOut.textContent = meta.dateStr || '';
       if (editorialTitleOut) editorialTitleOut.textContent = (photo.frameTitle || '').trim();
@@ -1137,22 +1172,22 @@
           editorialStampCanvas.width = pxW;
           editorialStampCanvas.height = pxH;
         }
-        if (window.PaleDotEngine && window.PaleDotEngine.renderEditorialStampPreview) {
-          window.PaleDotEngine.renderEditorialStampPreview(editorialStampCanvas, customLogoImg, true, 0.80);
+        if (window.BlueDotEngine && window.BlueDotEngine.renderEditorialStampPreview) {
+          window.BlueDotEngine.renderEditorialStampPreview(editorialStampCanvas, customLogoImg, true, 0.80);
         }
       }
     }
 
-    if (window.PaleDotLayers && window.PaleDotLayers.hasActiveMultiLayers(photo)) {
+    if (window.BlueDotLayers && window.BlueDotLayers.hasActiveMultiLayers(photo)) {
       syncLayerCompositeBounds();
     }
   }
 
   function renderLayersUI() {
-    if (!layersList || !window.PaleDotLayers) return;
+    if (!layersList || !window.BlueDotLayers) return;
     const photo = photos[activeIndex];
     if (!photo) return;
-    const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+    const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
     layersList.innerHTML = '';
 
     // Display top layer first (Photoshop/Lightroom stack convention: top index at top)
@@ -1185,8 +1220,8 @@
       pill.appendChild(titleSpan);
       pill.addEventListener('click', () => {
         if (idx === photo.activeLayerIndex) return;
-        window.PaleDotLayers.syncActiveLayerFromPhoto(photo);
-        window.PaleDotLayers.loadLayerIntoPhoto(photo, idx);
+        window.BlueDotLayers.syncActiveLayerFromPhoto(photo);
+        window.BlueDotLayers.loadLayerIntoPhoto(photo, idx);
         updateHeaderControls();
         redrawPreview();
       });
@@ -1233,8 +1268,8 @@
     };
 
     let st;
-    if (window.PaleDotLayers && layerCompositeCanvas) {
-      st = window.PaleDotLayers.compositePreview(
+    if (window.BlueDotLayers && layerCompositeCanvas) {
+      st = window.BlueDotLayers.compositePreview(
         engine,
         photo,
         previewCanvas,
@@ -1243,7 +1278,7 @@
         baseOpts,
         layerMaskTint
       );
-      if (window.PaleDotLayers.hasActiveMultiLayers(photo) && !isComparing) {
+      if (window.BlueDotLayers.hasActiveMultiLayers(photo) && !isComparing) {
         syncLayerCompositeBounds();
       }
     } else {
@@ -1284,7 +1319,7 @@
     const token = ++activeLoadToken;
     const photo = photos[index];
 
-    if (window.PaleDotRaw && window.PaleDotRaw.isRawFile(photo.file) && !photo.decodedBlob) {
+    if (window.BlueDotRaw && window.BlueDotRaw.isRawFile(photo.file) && !photo.decodedBlob) {
       setBusy(true, 'Revelando RAW 14-bit…');
     }
 
@@ -1302,14 +1337,14 @@
         photo.denoise = photo.aiProfile.autoDenoise || 0.0;
         photo.deblurStrength = photo.aiProfile.autoDeblur || 0.0;
       }
-      if (window.PaleDotLayers) {
-        window.PaleDotLayers.ensurePhotoLayers(photo);
-        window.PaleDotLayers.loadLayerIntoPhoto(photo, photo.activeLayerIndex || 0);
+      if (window.BlueDotLayers) {
+        window.BlueDotLayers.ensurePhotoLayers(photo);
+        window.BlueDotLayers.loadLayerIntoPhoto(photo, photo.activeLayerIndex || 0);
       }
 
       eng.uploadSharpMask(photo.hasMask ? photo.maskCanvas : null, true);
-      if (photo.eraseStrokes && photo.eraseStrokes.length > 0 && window.PaleDotInpaint) {
-        const cleaned = window.PaleDotInpaint.applyEraseStrokes(loaded.img, photo.eraseStrokes);
+      if (photo.eraseStrokes && photo.eraseStrokes.length > 0 && window.BlueDotInpaint) {
+        const cleaned = window.BlueDotInpaint.applyEraseStrokes(loaded.img, photo.eraseStrokes);
         eng.setPreviewSource(cleaned);
         cleaned.width = 0;
         cleaned.height = 0;
@@ -1685,7 +1720,7 @@
   function applyToAllPhotos() {
     const current = photos[activeIndex];
     if (!current || photos.length <= 1) return;
-    if (window.PaleDotLayers) window.PaleDotLayers.syncActiveLayerFromPhoto(current);
+    if (window.BlueDotLayers) window.BlueDotLayers.syncActiveLayerFromPhoto(current);
     photos.forEach((p) => {
       p.presetId = current.presetId;
       p.intensity = current.intensity;
@@ -1716,7 +1751,7 @@
       p.frameEnabled = !!current.frameEnabled;
       p.frameStyle = current.frameStyle || 'ivory';
       p.frameTitle = current.frameTitle || '';
-      if (window.PaleDotLayers) window.PaleDotLayers.syncActiveLayerFromPhoto(p);
+      if (window.BlueDotLayers) window.BlueDotLayers.syncActiveLayerFromPhoto(p);
     });
     refreshThumbStripDots();
     const p1 = presetById[current.presetId] || PRESETS[0];
@@ -1731,11 +1766,11 @@
     const validFiles = Array.from(fileList || []).filter((f) =>
       /^image\/(jpeg|jpg|png)$/i.test(f.type) ||
       /\.(jpe?g|png)$/i.test(f.name) ||
-      (window.PaleDotRaw && window.PaleDotRaw.isRawFile(f))
+      (window.BlueDotRaw && window.BlueDotRaw.isRawFile(f))
     );
     if (!validFiles.length) return;
 
-    const hasRaw = validFiles.some((f) => window.PaleDotRaw && window.PaleDotRaw.isRawFile(f));
+    const hasRaw = validFiles.some((f) => window.BlueDotRaw && window.BlueDotRaw.isRawFile(f));
     setBusy(true, hasRaw ? 'Revelando RAW Sony / cámara…' : (validFiles.length > 1 ? `Analizando ${validFiles.length} fotos…` : 'Analizando escena, ruido y nitidez…'));
 
     try {
@@ -1750,9 +1785,9 @@
         let exif = null;
 
         if (validFiles.length > 1) {
-          if (window.PaleDotRaw && window.PaleDotRaw.isRawFile(file)) {
+          if (window.BlueDotRaw && window.BlueDotRaw.isRawFile(file)) {
             exportStatus.textContent = `Revelando RAW ${i + 1} de ${validFiles.length}…`;
-            const res = await window.PaleDotRaw.decodeRawFile(file);
+            const res = await window.BlueDotRaw.decodeRawFile(file);
             decodedBlob = res.blob;
             isRaw = true;
             rawMode = res.rawMode;
@@ -1972,8 +2007,8 @@
     setBusy(true, photo.eraseStrokes && photo.eraseStrokes.length ? 'Eliminando objeto con IA…' : 'Restaurando imagen…');
     try {
       const loaded = await loadPhotoImage(photo);
-      if (photo.eraseStrokes && photo.eraseStrokes.length > 0 && window.PaleDotInpaint) {
-        const cleaned = window.PaleDotInpaint.applyEraseStrokes(loaded.img, photo.eraseStrokes);
+      if (photo.eraseStrokes && photo.eraseStrokes.length > 0 && window.BlueDotInpaint) {
+        const cleaned = window.BlueDotInpaint.applyEraseStrokes(loaded.img, photo.eraseStrokes);
         engine.setPreviewSource(cleaned);
         cleaned.width = 0;
         cleaned.height = 0;
@@ -1995,8 +2030,8 @@
 
   function paintLayerMaskAt(clientX, clientY, isStart) {
     const photo = photos[activeIndex];
-    if (!photo || !window.PaleDotLayers) return;
-    const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+    if (!photo || !window.BlueDotLayers) return;
+    const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
     const layer = layers[photo.activeLayerIndex];
     if (!layer) return;
 
@@ -2005,7 +2040,7 @@
     const mx = mapped.fullU * 512.0;
     const my = mapped.fullV * 512.0;
 
-    const mc = window.PaleDotLayers.ensureLayerMaskCanvas(layer);
+    const mc = window.BlueDotLayers.ensureLayerMaskCanvas(layer);
     const ctx = mc.getContext('2d');
     const rad = Math.max(10, Math.round(30 / Math.max(1.0, photo.zoom)));
 
@@ -2256,13 +2291,13 @@
   // ---------- Full-Resolution Export & Web Share API ----------
 
   async function renderPhotoToFile(photo) {
-    const isRawSrc = !!(window.PaleDotRaw && window.PaleDotRaw.isRawFile(photo.file));
+    const isRawSrc = !!(window.BlueDotRaw && window.BlueDotRaw.isRawFile(photo.file));
     const useFullRaw = isRawSrc && exportProfile !== 'social';
     let loaded;
     if (useFullRaw) {
       exportStatus.textContent = 'Revelando RAW 14-bit a 42.4 MP reales…';
       await new Promise((r) => requestAnimationFrame(() => r()));
-      loaded = await window.PaleDotRaw.decodeRawFile(photo.file, { fullRes: true });
+      loaded = await window.BlueDotRaw.decodeRawFile(photo.file, { fullRes: true });
       photo.isRaw = true;
       photo.rawMode = loaded.rawMode;
       photo.exif = loaded.exif;
@@ -2275,10 +2310,10 @@
     let erasedExportCanvas = null;
     try {
       const eng = ensureEngine();
-      if (photo.eraseStrokes && photo.eraseStrokes.length > 0 && window.PaleDotInpaint) {
+      if (photo.eraseStrokes && photo.eraseStrokes.length > 0 && window.BlueDotInpaint) {
         exportStatus.textContent = 'Aplicando borrado de objetos…';
         await new Promise((r) => requestAnimationFrame(() => r()));
-        erasedExportCanvas = window.PaleDotInpaint.applyEraseStrokes(loaded.img, photo.eraseStrokes, { inPlace: !!loaded.fullRes });
+        erasedExportCanvas = window.BlueDotInpaint.applyEraseStrokes(loaded.img, photo.eraseStrokes, { inPlace: !!loaded.fullRes });
         exportSourceImg = erasedExportCanvas;
       }
       const natW = exportSourceImg.naturalWidth || exportSourceImg.width;
@@ -2293,7 +2328,7 @@
       }
 
       const cropOffset = ensureCropOffsetForMode(photo, photo.cropMode);
-      const st = window.PaleDotEngine.computeTransformState(
+      const st = window.BlueDotEngine.computeTransformState(
         natW,
         natH,
         photo.cropMode,
@@ -2301,7 +2336,7 @@
         photo.angle,
         cropOffset
       );
-      const dim = window.PaleDotEngine.computeSocialDimensions(st.outW, st.outH, exportProfile);
+      const dim = window.BlueDotEngine.computeSocialDimensions(st.outW, st.outH, exportProfile);
       const mp = ((dim.width * dim.height) / 1000000).toFixed(1);
       exportStatus.textContent = exportProfile === 'social'
         ? `Optimizando Redes HD (${dim.width}×${dim.height})…`
@@ -2355,8 +2390,8 @@
           fileLastModified: (photo.file && photo.file.lastModified) || Date.now()
         }
       };
-      const blob = window.PaleDotLayers
-        ? await window.PaleDotLayers.compositeExport(eng, exportSourceImg, photo, exportOpts, (i, total, name) => {
+      const blob = window.BlueDotLayers
+        ? await window.BlueDotLayers.compositeExport(eng, exportSourceImg, photo, exportOpts, (i, total, name) => {
             exportStatus.textContent = `Componiendo capa ${i}/${total}: ${name}…`;
           })
         : await eng.exportFullResolution(exportSourceImg, photo.presetId, photo.intensity, exportOpts);
@@ -2419,7 +2454,7 @@
       try {
         await navigator.share({
           files,
-          title: 'PaleDot'
+          title: 'BlueDot'
         });
         hideReadySheet();
         if (firstTel) showToast(`Listo: ${firstTel}`, 3200);
@@ -2821,12 +2856,12 @@
   if (layerAddAdjBtn) {
     layerAddAdjBtn.addEventListener('click', () => {
       const photo = photos[activeIndex];
-      if (!photo || !window.PaleDotLayers) return;
-      window.PaleDotLayers.syncActiveLayerFromPhoto(photo);
-      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
-      const newLayer = window.PaleDotLayers.createAdjustmentLayer(`Ajuste ${layers.length}`, photo, true);
+      if (!photo || !window.BlueDotLayers) return;
+      window.BlueDotLayers.syncActiveLayerFromPhoto(photo);
+      const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
+      const newLayer = window.BlueDotLayers.createAdjustmentLayer(`Ajuste ${layers.length}`, photo, true);
       layers.push(newLayer);
-      window.PaleDotLayers.loadLayerIntoPhoto(photo, layers.length - 1);
+      window.BlueDotLayers.loadLayerIntoPhoto(photo, layers.length - 1);
       updateHeaderControls();
       redrawPreview();
     });
@@ -2841,26 +2876,26 @@
       const file = e.target.files && e.target.files[0];
       layerImageInput.value = '';
       const photo = photos[activeIndex];
-      if (!file || !photo || !window.PaleDotLayers) return;
+      if (!file || !photo || !window.BlueDotLayers) return;
 
       setBusy(true, 'Cargando imagen de capa…');
       try {
         let decodedBlob = null;
         let loaded;
-        if (window.PaleDotRaw && window.PaleDotRaw.isRawFile(file)) {
-          const res = await window.PaleDotRaw.decodeRawFile(file);
+        if (window.BlueDotRaw && window.BlueDotRaw.isRawFile(file)) {
+          const res = await window.BlueDotRaw.decodeRawFile(file);
           decodedBlob = res.blob;
           loaded = { img: res.img, revoke: res.revoke };
         } else {
           loaded = await loadImageFromBlobOrFile(file);
         }
-        window.PaleDotLayers.syncActiveLayerFromPhoto(photo);
-        const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
-        const newLayer = window.PaleDotLayers.createImageLayer(`Imagen ${layers.length}`, file, decodedBlob, file.name);
+        window.BlueDotLayers.syncActiveLayerFromPhoto(photo);
+        const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
+        const newLayer = window.BlueDotLayers.createImageLayer(`Imagen ${layers.length}`, file, decodedBlob, file.name);
         newLayer.imageEl = loaded.img;
         newLayer.imageRevoke = loaded.revoke;
         layers.push(newLayer);
-        window.PaleDotLayers.loadLayerIntoPhoto(photo, layers.length - 1);
+        window.BlueDotLayers.loadLayerIntoPhoto(photo, layers.length - 1);
         updateHeaderControls();
         redrawPreview();
       } catch (err) {
@@ -2874,17 +2909,17 @@
   if (layerDupBtn) {
     layerDupBtn.addEventListener('click', () => {
       const photo = photos[activeIndex];
-      if (!photo || !window.PaleDotLayers) return;
-      window.PaleDotLayers.syncActiveLayerFromPhoto(photo);
-      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      if (!photo || !window.BlueDotLayers) return;
+      window.BlueDotLayers.syncActiveLayerFromPhoto(photo);
+      const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
       const cur = layers[photo.activeLayerIndex];
       if (!cur) return;
-      const dup = window.PaleDotLayers.duplicateLayer(cur, `${cur.name} copia`);
+      const dup = window.BlueDotLayers.duplicateLayer(cur, `${cur.name} copia`);
       if (cur.type === 'image' && cur.imageEl) {
         dup.imageEl = cur.imageEl;
       }
       layers.splice(photo.activeLayerIndex + 1, 0, dup);
-      window.PaleDotLayers.loadLayerIntoPhoto(photo, photo.activeLayerIndex + 1);
+      window.BlueDotLayers.loadLayerIntoPhoto(photo, photo.activeLayerIndex + 1);
       updateHeaderControls();
       redrawPreview();
     });
@@ -2893,8 +2928,8 @@
   if (layerUpBtn) {
     layerUpBtn.addEventListener('click', () => {
       const photo = photos[activeIndex];
-      if (!photo || !window.PaleDotLayers) return;
-      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      if (!photo || !window.BlueDotLayers) return;
+      const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
       const idx = photo.activeLayerIndex;
       if (idx >= layers.length - 1) return;
       const tmp = layers[idx];
@@ -2909,8 +2944,8 @@
   if (layerDownBtn) {
     layerDownBtn.addEventListener('click', () => {
       const photo = photos[activeIndex];
-      if (!photo || !window.PaleDotLayers) return;
-      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      if (!photo || !window.BlueDotLayers) return;
+      const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
       const idx = photo.activeLayerIndex;
       if (idx <= 0) return;
       const tmp = layers[idx];
@@ -2925,8 +2960,8 @@
   if (layerDelBtn) {
     layerDelBtn.addEventListener('click', () => {
       const photo = photos[activeIndex];
-      if (!photo || !window.PaleDotLayers) return;
-      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      if (!photo || !window.BlueDotLayers) return;
+      const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
       if (layers.length <= 1) return;
       const idx = photo.activeLayerIndex;
       const removed = layers.splice(idx, 1)[0];
@@ -2943,7 +2978,7 @@
         removed.imageEl = null;
       }
       const nextIdx = Math.max(0, Math.min(layers.length - 1, idx - 1));
-      window.PaleDotLayers.loadLayerIntoPhoto(photo, nextIdx);
+      window.BlueDotLayers.loadLayerIntoPhoto(photo, nextIdx);
       updateHeaderControls();
       redrawPreview();
     });
@@ -2952,11 +2987,11 @@
   if (layerBlendBtn) {
     layerBlendBtn.addEventListener('click', () => {
       const photo = photos[activeIndex];
-      if (!photo || !window.PaleDotLayers) return;
-      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      if (!photo || !window.BlueDotLayers) return;
+      const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
       const activeLayer = layers[photo.activeLayerIndex];
       if (!activeLayer) return;
-      const modes = window.PaleDotLayers.LAYER_BLEND_MODES;
+      const modes = window.BlueDotLayers.LAYER_BLEND_MODES;
       const curIdx = modes.findIndex((m) => m.id === activeLayer.blendMode);
       const nextMode = modes[(curIdx + 1) % modes.length];
       activeLayer.blendMode = nextMode.id;
@@ -2978,8 +3013,8 @@
   if (layerMaskClearBtn) {
     layerMaskClearBtn.addEventListener('click', () => {
       const photo = photos[activeIndex];
-      if (!photo || !window.PaleDotLayers) return;
-      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      if (!photo || !window.BlueDotLayers) return;
+      const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
       const activeLayer = layers[photo.activeLayerIndex];
       if (!activeLayer) return;
       if (activeLayer.maskCanvas) {
@@ -2994,8 +3029,8 @@
   if (layerOpacitySlider) {
     layerOpacitySlider.addEventListener('input', () => {
       const photo = photos[activeIndex];
-      if (!photo || !window.PaleDotLayers) return;
-      const layers = window.PaleDotLayers.ensurePhotoLayers(photo);
+      if (!photo || !window.BlueDotLayers) return;
+      const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
       const activeLayer = layers[photo.activeLayerIndex];
       if (!activeLayer) return;
       activeLayer.opacity = (parseInt(layerOpacitySlider.value, 10) || 0) / 100.0;
@@ -3047,7 +3082,7 @@
     syncEditorialStage();
   }
 
-  function togglePaleDotStamp() {
+  function toggleBlueDotStamp() {
     const photo = photos[activeIndex];
     if (!photo) return;
     photo.stampEnabled = photo.stampEnabled === false ? true : false;
@@ -3057,7 +3092,7 @@
 
   if (frameToggleBtn) frameToggleBtn.addEventListener('click', toggleEditorialFrame);
   if (quickFrameBtn) quickFrameBtn.addEventListener('click', toggleEditorialFrame);
-  if (stampToggleBtn) stampToggleBtn.addEventListener('click', togglePaleDotStamp);
+  if (stampToggleBtn) stampToggleBtn.addEventListener('click', toggleBlueDotStamp);
 
   if (frameIvoryBtn) {
     frameIvoryBtn.addEventListener('click', () => {
@@ -3129,7 +3164,7 @@
         localStorage.removeItem(CUSTOM_LOGO_STORAGE_KEY);
       } catch (_) {}
       setCustomLogoFromDataUrl('');
-      showToast('Emblema PaleDot restaurado');
+      showToast('Emblema BlueDot restaurado');
     });
   }
 
@@ -3165,8 +3200,8 @@
   function buildActiveCaptionText(photo) {
     const bodyText = (captionTextInput && captionTextInput.value ? captionTextInput.value : getActivePhraseText()).trim();
     if (!captionIncludeExif || !photo) return bodyText;
-    const meta = window.PaleDotEngine && window.PaleDotEngine.formatExifMetadata
-      ? window.PaleDotEngine.formatExifMetadata(photo.exif, photo.file && photo.file.lastModified)
+    const meta = window.BlueDotEngine && window.BlueDotEngine.formatExifMetadata
+      ? window.BlueDotEngine.formatExifMetadata(photo.exif, photo.file && photo.file.lastModified)
       : null;
     const exifLine = meta && meta.fullCaptionExif ? meta.fullCaptionExif : '';
     if (!exifLine) return bodyText;
@@ -3239,8 +3274,8 @@
 
     if (captionExifPreview) {
       const photo = photos[activeIndex];
-      const meta = photo && window.PaleDotEngine && window.PaleDotEngine.formatExifMetadata
-        ? window.PaleDotEngine.formatExifMetadata(photo.exif, photo.file && photo.file.lastModified)
+      const meta = photo && window.BlueDotEngine && window.BlueDotEngine.formatExifMetadata
+        ? window.BlueDotEngine.formatExifMetadata(photo.exif, photo.file && photo.file.lastModified)
         : null;
       const line = captionIncludeExif && meta && meta.fullCaptionExif ? meta.fullCaptionExif : '';
       captionExifPreview.textContent = line ? `EXIF incluido: ${line}` : '';
@@ -3422,7 +3457,7 @@
 
   readyCloseBtn.addEventListener('click', hideReadySheet);
 
-  window.PaleDotShared = {
+  window.BlueDotShared = {
     showToast,
     setBusy,
     setExportProgress,
@@ -3434,7 +3469,7 @@
   document.addEventListener(
     'touchmove',
     (e) => {
-      if (!e.target.closest('.film-strip, .thumb-strip, .blend-strip, .fx-mode-strip, .layers-list, .caption-cat-group, .fuji-slider, .quick-controls, .video-timeline, .video-quick-bar, #video-preview-wrapper')) {
+      if (!e.target.closest('.film-strip, .thumb-strip, .blend-strip, .fx-mode-strip, .layers-list, .caption-cat-group, .bluedot-slider, .quick-controls, .video-timeline, .video-quick-bar, #video-preview-wrapper')) {
         e.preventDefault();
       }
     },
@@ -3455,8 +3490,22 @@
   });
 
   if ('serviceWorker' in navigator) {
+    // The first page that installs a newer worker reloads once so the HTML and
+    // the JS bundles never stay mixed (that mix is what breaks the engine global).
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloadingForUpdate = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloadingForUpdate) return;
+      reloadingForUpdate = true;
+      window.location.reload();
+    });
+
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js').then((registration) => {
+        if (registration && typeof registration.update === 'function') {
+          registration.update().catch(() => {});
+        }
+      }).catch(() => {});
     });
   }
 })();

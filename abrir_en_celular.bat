@@ -2,7 +2,7 @@
 setlocal
 chcp 65001 >nul
 cd /d "%~dp0"
-title PaleDot — The Pale Blue Dot - Servidor Wi-Fi y QR
+title BlueDot - Servidor Wi-Fi y QR
 
 where python >nul 2>nul
 if %errorlevel%==0 (

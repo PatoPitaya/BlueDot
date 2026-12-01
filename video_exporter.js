@@ -1,5 +1,5 @@
 /**
- * PaleDot Video Exporter — Offscreen WebGL 1.0 + AudioContext + MediaRecorder
+ * BlueDot Video Exporter — Offscreen WebGL 1.0 + AudioContext + MediaRecorder
  * Exports trimmed MP4 (H.264 + AAC priority for Instagram iOS/Android) or WebM clips.
  */
 (function (global) {
@@ -97,7 +97,7 @@
     const fmtTag = formatId === '9:16' ? '_Reels9x16' : (formatId === '4:5' ? '_Feed4x5' : '_16x9');
     const spdTag = speed < 0.99 ? `_${speed}x` : '';
     const qTag = videoQuality === 'master' ? '_4KMaster' : '';
-    return `${cleanBase}_PaleDot_${presetSlug || 'Film'}${fmtTag}${spdTag}${qTag}.${ext || 'mp4'}`;
+    return `${cleanBase}_BlueDot_${presetSlug || 'Film'}${fmtTag}${spdTag}${qTag}.${ext || 'mp4'}`;
   }
 
   function waitForEvent(target, eventName, timeoutMs) {
@@ -156,7 +156,7 @@
     } = opts || {};
 
     if (!videoUrl) throw new Error('No hay vídeo seleccionado para exportar.');
-    if (!global.PaleDotVideoEngine) throw new Error('Motor de vídeo WebGL no inicializado.');
+    if (!global.BlueDotVideoEngine) throw new Error('Motor de vídeo WebGL no inicializado.');
 
     const chosenMime = pickBestVideoMimeType();
     const keepAudio = Math.abs((speed || 1.0) - 1.0) < 0.01;
@@ -194,7 +194,7 @@
       // Initialize offscreen WebGL engine and compute safe even dimensions
       exportCanvas.width = 640;
       exportCanvas.height = 640;
-      exportEngine = new global.PaleDotVideoEngine(exportCanvas);
+      exportEngine = new global.BlueDotVideoEngine(exportCanvas);
       const dim = computeExportDimensions(
         exportVideo.videoWidth || srcW,
         exportVideo.videoHeight || srcH,
@@ -381,7 +381,7 @@
     }
   }
 
-  global.PaleDotVideoExporter = {
+  global.BlueDotVideoExporter = {
     pickBestVideoMimeType,
     computeExportDimensions,
     exportTrimmedVideo

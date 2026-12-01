@@ -1,5 +1,5 @@
 /**
- * PaleDot — Offline RAW & Sony A7R III (.ARW) Decoder + EXIF Reader
+ * BlueDot — Offline RAW & Sony A7R III (.ARW) Decoder + EXIF Reader
  * Supports:
  * - Sony A7R III (.ARW): 14-bit Uncompressed & ARW 2.3 Lossy Compressed (Compression=32767)
  * - Uncompressed Bayer .DNG (14/16-bit)
@@ -1239,7 +1239,7 @@
     };
   }
 
-  global.PaleDotRaw = {
+  global.BlueDotRaw = {
     isRawFile,
     parseJpegExif,
     parseTiffStructure,

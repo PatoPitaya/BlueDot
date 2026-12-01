@@ -1,13 +1,13 @@
 {
-  "name": "PaleDot — The Pale Blue Dot",
-  "short_name": "PaleDot",
-  "description": "Editor móvil offline WebGL para fotos RAW 42.4 MP, capas no destructivas, 14 estilos y vídeo HLG/S-Log2.",
+  "name": "BlueDot",
+  "short_name": "BlueDot",
+  "description": "Editor móvil de fotos y vídeo.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#1B1D1E",
-  "theme_color": "#1B1D1E",
+  "background_color": "#E9EEE8",
+  "theme_color": "#758B7C",
   "lang": "es",
   "icons": [
     {

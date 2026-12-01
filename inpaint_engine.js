@@ -1,5 +1,5 @@
 /**
- * PaleDot — Offline Multi-Scale Object Removal / Inpainting Engine
+ * BlueDot — Offline Multi-Scale Object Removal / Inpainting Engine
  * Works on both fast preview resolutions and full 42.4 MP master canvases
  * by solving harmonic pyramid diffusion + boundary micro-texture synthesis
  * inside a tight bounding box around each painted stroke.
@@ -370,7 +370,7 @@
     return workCanvas;
   }
 
-  global.PaleDotInpaint = {
+  global.BlueDotInpaint = {
     applyEraseStrokes
   };
 })(window);

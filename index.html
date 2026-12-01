@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#1B1D1E">
+  <meta name="theme-color" content="#758B7C">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="PaleDot">
-  <meta name="description" content="PaleDot — The Pale Blue Dot: editor móvil WebGL con capas, RAW 42.4 MP, IA y vídeo HLG/S-Log2.">
-  <title>PaleDot — The Pale Blue Dot</title>
+  <meta name="apple-mobile-web-app-title" content="BlueDot">
+  <meta name="description" content="BlueDot: editor móvil de fotos y vídeo.">
+  <title>BlueDot</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
@@ -23,26 +23,14 @@
 
   <!-- PANTALLA INICIAL -->
   <main id="welcome-screen" class="screen screen--welcome">
-    <div class="evf-corners" aria-hidden="true">
-      <span class="evf-corner evf-corner--tl"></span>
-      <span class="evf-corner evf-corner--tr"></span>
-      <span class="evf-corner evf-corner--bl"></span>
-      <span class="evf-corner evf-corner--br"></span>
-    </div>
-
-    <div class="welcome-top">
-      <span class="evf-tag">EVF · WEBGL 64³</span>
-      <span class="evf-rec"><i class="rec-dot"></i>PALEDOT · OFFLINE</span>
-    </div>
-
     <section class="welcome-center">
       <div class="brand-lockup">
         <div class="brand-mark" aria-hidden="true">
           <span class="brand-ring"></span>
           <span class="brand-dot"></span>
         </div>
-        <h1 class="brand-title">PaleDot<span class="brand-paledot" aria-hidden="true"></span></h1>
-        <p class="brand-sub">THE PALE BLUE DOT</p>
+        <h1 class="brand-title">BlueDot<span class="brand-bluedot" aria-hidden="true"></span></h1>
+        <p class="brand-sub">FOTO · VÍDEO</p>
       </div>
 
       <div class="welcome-actions">
@@ -70,32 +58,34 @@
             <path d="M12 11v4"></path>
             <path d="M9.5 13.5L12 16l2.5-2.5"></path>
           </svg>
-          <span id="ftp-watch-label">Vigilar carpeta FTP</span>
+          <span id="ftp-watch-label">Carpeta automática</span>
           <span id="ftp-watch-dot" class="ftp-watch-dot is-hidden" aria-hidden="true"></span>
         </button>
       </div>
-
-      <p class="welcome-note">Fotos 42.4 MP RAW + Capas + Vídeo HLG / S-Log2</p>
     </section>
-
-    <footer class="welcome-footer">
-      <span class="evf-spec">14 ESTILOS · CAPAS · RAW</span>
-      <span class="evf-spec">12 CINE · HLG / S-LOG2</span>
-    </footer>
   </main>
 
   <!-- PANTALLA DE EDICIÓN DE FOTOS -->
   <main id="editor-screen" class="screen screen--editor is-hidden">
-    <!-- Barra superior ultra minimalista -->
-    <header class="top-bar">
+    <!-- Cabecera editorial: marca centrada + accesos discretos -->
+    <header class="top-bar top-bar--brand">
       <div class="top-left">
-        <button id="photo-home-btn" class="pill-btn pill-btn--ghost" type="button" aria-label="Volver al inicio">← Inicio</button>
-        <button id="add-photos-btn" class="pill-btn pill-btn--ghost" type="button" aria-label="Elegir otras fotos">+ Fotos</button>
+        <button id="photo-home-btn" class="glyph-btn" type="button" aria-label="Volver al inicio">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14.5 5.5L8 12l6.5 6.5"></path>
+          </svg>
+        </button>
+        <button id="add-photos-btn" class="glyph-btn" type="button" aria-label="Elegir otras fotos">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 5.5v13"></path>
+            <path d="M5.5 12h13"></path>
+          </svg>
+        </button>
       </div>
 
       <div class="evf-readout">
-        <span id="preset-readout" class="readout-film">CLASSIC CHROME</span>
-        <span id="photo-counter" class="readout-counter is-hidden">1 / 1</span>
+        <span class="brand-wordmark">BlueDot</span>
+        <span class="brand-tagline">EDITOR DE FOTO</span>
       </div>
 
       <div class="top-actions">
@@ -131,7 +121,7 @@
           </div>
           <div id="editorial-bot-meta" class="editorial-meta-row editorial-meta-row--bottom is-hidden">
             <span id="editorial-gear-out" class="editorial-meta-left"></span>
-            <span id="editorial-brand-out" class="editorial-meta-center">THE PALE BLUE DOT</span>
+            <span id="editorial-brand-out" class="editorial-meta-center">BLUEDOT</span>
             <span id="editorial-params-out" class="editorial-meta-right"></span>
           </div>
         </div>
@@ -178,11 +168,11 @@
       <div class="drawer-row drawer-row--tools">
         <div class="ratio-group">
           <button id="frame-toggle-btn" class="pill-btn ratio-btn" type="button">Marco EXIF</button>
-          <button id="stamp-toggle-btn" class="pill-btn ratio-btn is-active" type="button">Sello PaleDot</button>
+          <button id="stamp-toggle-btn" class="pill-btn ratio-btn is-active" type="button">Sello BlueDot</button>
         </div>
         <div class="ratio-group">
           <button id="stamp-logo-btn" class="pill-btn pill-btn--ghost" type="button">Logo PNG</button>
-          <button id="stamp-logo-reset-btn" class="pill-btn pill-btn--ghost is-hidden" type="button" aria-label="Restaurar logo PaleDot">✕ Logo</button>
+          <button id="stamp-logo-reset-btn" class="pill-btn pill-btn--ghost is-hidden" type="button" aria-label="Restaurar logo BlueDot">✕ Logo</button>
         </div>
       </div>
       <div id="frame-options-row" class="drawer-row drawer-row--tools is-hidden">
@@ -195,11 +185,11 @@
       <div class="drawer-sliders">
         <label class="slider-item">
           <span class="slider-meta"><span>Zoom</span><span id="zoom-val" class="slider-val">1.0×</span></span>
-          <input id="zoom-slider" class="fuji-slider" type="range" min="1.0" max="3.0" step="0.02" value="1.0">
+          <input id="zoom-slider" class="bluedot-slider" type="range" min="1.0" max="3.0" step="0.02" value="1.0">
         </label>
         <label class="slider-item">
           <span class="slider-meta"><span>Enderezar</span><span id="angle-val" class="slider-val">0.0°</span></span>
-          <input id="angle-slider" class="fuji-slider" type="range" min="-15" max="15" step="0.1" value="0">
+          <input id="angle-slider" class="bluedot-slider" type="range" min="-15" max="15" step="0.1" value="0">
         </label>
       </div>
     </section>
@@ -209,17 +199,17 @@
       <div class="drawer-sliders">
         <label class="slider-item">
           <span class="slider-meta"><span id="primary-name-val">Classic Chrome</span><span id="opacity-val" class="slider-val">100%</span></span>
-          <input id="opacity-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="100">
+          <input id="opacity-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="100">
         </label>
       </div>
       <div class="blend-row">
-        <span class="blend-label">+ Combinar:</span>
+        <span class="blend-label">Combinar:</span>
         <div id="blend-strip" class="blend-strip"></div>
       </div>
       <div id="secondary-slider-wrap" class="drawer-sliders is-hidden">
         <label class="slider-item">
           <span class="slider-meta"><span id="secondary-name-val">Segundo filtro</span><span id="opacity2-val" class="slider-val">35%</span></span>
-          <input id="opacity2-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="35">
+          <input id="opacity2-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="35">
         </label>
       </div>
     </section>
@@ -242,17 +232,17 @@
       <div class="drawer-sliders">
         <label class="slider-item">
           <span class="slider-meta"><span>Súper-Nitidez</span><span id="sharp-val" class="slider-val">0%</span></span>
-          <input id="sharp-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+          <input id="sharp-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
         </label>
         <label class="slider-item">
           <span class="slider-meta"><span>Anti-Movimiento</span><span id="deblur-val" class="slider-val">0%</span></span>
-          <input id="deblur-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+          <input id="deblur-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
         </label>
       </div>
       <div class="drawer-sliders">
         <label class="slider-item">
           <span class="slider-meta"><span>Antiruido</span><span id="denoise-val" class="slider-val">0%</span></span>
-          <input id="denoise-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+          <input id="denoise-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
         </label>
       </div>
     </section>
@@ -271,29 +261,29 @@
       <div class="drawer-sliders drawer-sliders--compact">
         <label class="slider-item">
           <span class="slider-meta"><span>✦ IA Luz</span><span id="ai-light-val" class="slider-val">100%</span></span>
-          <input id="ai-light-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="100">
+          <input id="ai-light-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="100">
         </label>
         <label class="slider-item">
           <span class="slider-meta"><span>☾ IA Dark</span><span id="ai-dark-val" class="slider-val">0%</span></span>
-          <input id="ai-dark-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+          <input id="ai-dark-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
         </label>
         <label class="slider-item">
           <span class="slider-meta"><span>Color</span><span id="color-val" class="slider-val">100%</span></span>
-          <input id="color-slider" class="fuji-slider" type="range" min="0" max="180" step="1" value="100">
+          <input id="color-slider" class="bluedot-slider" type="range" min="0" max="180" step="1" value="100">
         </label>
       </div>
       <div class="drawer-sliders drawer-sliders--compact">
         <label class="slider-item">
           <span class="slider-meta"><span>Relieve 3D Sujeto</span><span id="subject-pop-val" class="slider-val">0%</span></span>
-          <input id="subject-pop-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+          <input id="subject-pop-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
         </label>
         <label class="slider-item">
           <span class="slider-meta"><span>Drama Cielo/Suelo</span><span id="sky-drama-val" class="slider-val">0%</span></span>
-          <input id="sky-drama-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+          <input id="sky-drama-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
         </label>
         <label class="slider-item">
           <span class="slider-meta"><span>Resplandor Orton</span><span id="orton-glow-val" class="slider-val">0%</span></span>
-          <input id="orton-glow-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+          <input id="orton-glow-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
         </label>
       </div>
     </section>
@@ -316,7 +306,7 @@
       <div class="drawer-sliders">
         <label class="slider-item">
           <span class="slider-meta"><span>Mezcla fotos</span><span id="fusion-val" class="slider-val">55%</span></span>
-          <input id="fusion-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="55">
+          <input id="fusion-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="55">
         </label>
       </div>
     </section>
@@ -341,14 +331,14 @@
         <div class="drawer-sliders">
           <label class="slider-item">
             <span class="slider-meta"><span id="fx-amount-label">Glow (Pro-Mist)</span><span id="fx-amount-val" class="slider-val">0%</span></span>
-            <input id="fx-amount-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="0">
+            <input id="fx-amount-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
           </label>
           <button id="fx-reset-btn" class="pill-btn pill-btn--ghost" type="button">Reset FX</button>
         </div>
         <div id="fx-extra-row" class="drawer-row drawer-row--tools is-hidden">
           <label id="fx-angle-wrap" class="slider-item is-hidden">
             <span class="slider-meta"><span>Ángulo Motion</span><span id="fx-angle-val" class="slider-val">0°</span></span>
-            <input id="fx-angle-slider" class="fuji-slider" type="range" min="0" max="180" step="1" value="0">
+            <input id="fx-angle-slider" class="bluedot-slider" type="range" min="0" max="180" step="1" value="0">
           </label>
           <button id="fx-double-fusion-btn" class="pill-btn pill-btn--accent is-hidden" type="button">+ 2ª foto (Doble Exp)</button>
         </div>
@@ -366,7 +356,7 @@
         <div class="drawer-sliders">
           <label class="slider-item">
             <span class="slider-meta"><span>Tamaño pincel borrar</span><span id="erase-size-val" class="slider-val">35</span></span>
-            <input id="erase-size-slider" class="fuji-slider" type="range" min="12" max="80" step="1" value="35">
+            <input id="erase-size-slider" class="bluedot-slider" type="range" min="12" max="80" step="1" value="35">
           </label>
         </div>
       </div>
@@ -397,7 +387,7 @@
       <div class="drawer-sliders">
         <label class="slider-item">
           <span class="slider-meta"><span>Opacidad de capa</span><span id="layer-opacity-val" class="slider-val">100%</span></span>
-          <input id="layer-opacity-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="100">
+          <input id="layer-opacity-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="100">
         </label>
       </div>
     </section>
@@ -421,26 +411,33 @@
       <div id="caption-exif-preview" class="diag-readout is-hidden"></div>
     </section>
 
-    <!-- Barra táctil rápida: IA · Capas · Efectos · Encuadre · Nitidez · Mezcla · Fusión -->
-    <section id="quick-controls" class="quick-controls" aria-label="Ajustes rápidos">
-      <button id="ai-drawer-btn" class="pill-btn pill-btn--ai is-active" type="button">✦ IA Luz</button>
-      <button id="layers-drawer-btn" class="pill-btn" type="button">Capas</button>
-      <button id="fx-drawer-btn" class="pill-btn" type="button">✦ Efectos</button>
-      <button id="crop-drawer-btn" class="pill-btn pill-btn--crop" type="button">Encuadre</button>
-      <button id="sharp-drawer-btn" class="pill-btn" type="button">Nitidez</button>
-      <button id="blend-drawer-btn" class="pill-btn" type="button">Mezcla</button>
-      <button id="fusion-drawer-btn" class="pill-btn" type="button">Fusión</button>
-    </section>
-
     <!-- Selector horizontal táctil de las 14 simulaciones -->
     <section class="film-strip-wrap" aria-label="Simulaciones de película">
+      <div class="strip-head">
+        <span class="strip-head-kicker">Estilo</span>
+        <span id="preset-readout" class="readout-film">CLASSIC CHROME</span>
+        <span id="photo-counter" class="readout-counter is-hidden">1 / 1</span>
+      </div>
       <div id="film-strip" class="film-strip"></div>
+    </section>
+
+    <!-- Herramientas de edición (aparecen al seleccionar) -->
+    <section id="quick-controls" class="tool-rail" aria-label="Herramientas de edición">
+      <div class="quick-controls">
+        <button id="ai-drawer-btn" class="pill-btn quick-tool pill-btn--ai is-active" type="button" aria-controls="ai-drawer" aria-expanded="false">IA Luz</button>
+        <button id="layers-drawer-btn" class="pill-btn quick-tool" type="button" aria-controls="layers-drawer" aria-expanded="false">Capas</button>
+        <button id="fx-drawer-btn" class="pill-btn quick-tool" type="button" aria-controls="fx-drawer" aria-expanded="false">Efectos</button>
+        <button id="crop-drawer-btn" class="pill-btn quick-tool" type="button" aria-controls="crop-drawer" aria-expanded="false">Encuadre</button>
+        <button id="sharp-drawer-btn" class="pill-btn quick-tool" type="button" aria-controls="sharp-drawer" aria-expanded="false">Nitidez</button>
+        <button id="blend-drawer-btn" class="pill-btn quick-tool" type="button" aria-controls="blend-drawer" aria-expanded="false">Mezcla</button>
+        <button id="fusion-drawer-btn" class="pill-btn quick-tool" type="button" aria-controls="fusion-drawer" aria-expanded="false">Fusión</button>
+      </div>
     </section>
 
     <!-- Acción principal -->
     <footer class="action-bar">
       <button id="quick-frame-btn" class="pill-btn action-pill" type="button" title="Marco Editorial EXIF opcional">Marco</button>
-      <button id="caption-toggle-btn" class="pill-btn action-pill" type="button" title="Generador de Caption opcional">Caption</button>
+      <button id="caption-toggle-btn" class="pill-btn action-pill" type="button" title="Generador de Caption opcional" aria-controls="caption-drawer" aria-expanded="false">Caption</button>
       <button id="share-btn" class="btn-primary" type="button">
         <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 3v12"></path>
@@ -453,7 +450,7 @@
     </footer>
   </main>
 
-  <!-- PANTALLA DE EDICIÓN DE VÍDEO (PALEDOT GPU) -->
+  <!-- PANTALLA DE EDICIÓN DE VÍDEO BLUEDOT -->
   <main id="video-editor-screen" class="screen screen--editor screen--video is-hidden">
     <header class="top-bar">
       <div class="top-left">
@@ -462,12 +459,13 @@
       </div>
 
       <div class="evf-readout">
+        <span class="brand-wordmark">BlueDot</span>
         <span id="video-preset-readout" class="readout-film">TIDE MATTE</span>
         <span id="video-counter" class="readout-counter is-hidden">1 / 1</span>
       </div>
 
       <div class="top-actions">
-        <button id="video-opt-drawer-btn" class="pill-btn pill-btn--accent" type="button">IA &amp; Óptica</button>
+        <button id="video-opt-drawer-btn" class="pill-btn pill-btn--accent" type="button" aria-controls="video-opt-drawer" aria-expanded="false">IA &amp; Óptica</button>
       </div>
     </header>
 
@@ -545,7 +543,7 @@
       <div class="drawer-sliders">
         <label class="slider-item">
           <span class="slider-meta"><span>Intensidad del look</span><span id="vid-intensity-val" class="slider-val">100%</span></span>
-          <input id="vid-intensity-slider" class="fuji-slider" type="range" min="0" max="100" step="1" value="100">
+          <input id="vid-intensity-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="100">
         </label>
       </div>
     </section>
@@ -593,6 +591,9 @@
   <!-- Toast discreto -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <!-- Scripts clásicos (sin type="module"): primero los motores, después los
+       controladores. webgl_engine.js expone window.BlueDotEngine antes de que
+       app.js lo use, y raw_decoder.js debe existir antes de app.js. -->
   <script src="./raw_decoder.js"></script>
   <script src="./webgl_engine.js"></script>
   <script src="./inpaint_engine.js"></script>

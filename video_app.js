@@ -1,5 +1,5 @@
 /**
- * PaleDot Video Controller — Integrated inside PaleDot (paledot-v11)
+ * BlueDot Video Controller — Integrated inside BlueDot
  * Handles Sony A7R III MP4/MOV clips, trim Start/End handles, CST profile toggle,
  * 16:9 / 9:16 Reels / 4:5 Feed reframe pan, 1.0x / 0.5x / 0.25x slow-motion,
  * IA & Optica drawer, 12 live preset thumbnails, hold-to-compare, and MP4 export.
@@ -93,7 +93,7 @@
   });
 
   function shared() {
-    return window.PaleDotShared || {
+    return window.BlueDotShared || {
       showToast: () => {},
       setBusy: () => {},
       setExportProgress: () => {},
@@ -111,8 +111,8 @@
   }
 
   function ensureVideoEngine() {
-    if (!engine && window.PaleDotVideoEngine && videoCanvas) {
-      engine = new window.PaleDotVideoEngine(videoCanvas);
+    if (!engine && window.BlueDotVideoEngine && videoCanvas) {
+      engine = new window.BlueDotVideoEngine(videoCanvas);
     }
     return engine;
   }
@@ -338,6 +338,7 @@
 
     videoOptDrawerBtn.classList.toggle('is-active', optDrawerOpen);
     videoOptDrawer.classList.toggle('is-hidden', !optDrawerOpen);
+    videoOptDrawerBtn.setAttribute('aria-expanded', String(optDrawerOpen));
 
     vidAutoBtn.classList.toggle('is-active', !!clip.aiAutoEnabled);
     vidPopBtn.classList.toggle('is-active', (clip.subjectPop || 0) > 0.05);
@@ -790,7 +791,7 @@
 
   videoExportBtn.addEventListener('click', async () => {
     const clip = clips[activeClipIdx];
-    if (!clip || !window.PaleDotVideoExporter) return;
+    if (!clip || !window.BlueDotVideoExporter) return;
 
     setPlaying(false);
     const prof = PROFILES[clip.profileIdx] || PROFILES[0];
@@ -801,7 +802,7 @@
     shared().setBusy(true, 'Exportando vídeo GPU 0%…', true);
 
     try {
-      const result = await window.PaleDotVideoExporter.exportTrimmedVideo({
+      const result = await window.BlueDotVideoExporter.exportTrimmedVideo({
         videoUrl: clip.url,
         fileName: clip.name,
         srcW: clip.width,

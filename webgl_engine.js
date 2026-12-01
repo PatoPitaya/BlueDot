@@ -1,11 +1,11 @@
 /**
- * PaleDot — WebGL 1.0 Real-Time Film, Dual-Blend, Crop/Straighten, Capas & 5-Genre AI Engine
+ * BlueDot — WebGL 1.0 Real-Time Film, Dual-Blend, Crop/Straighten, Capas & 5-Genre AI Engine
  * 100% compatible with iOS Safari & Android Chrome.
  * Features:
  * - "IA Pro" 5-Genre Computational Photographer (Street, Portrait, Wildlife, Landscape, Sport)
  * - Dual-LUT Blending (combine any 2 of the 14 presets with 0–100% manual opacity)
  * - Manual Zoom (1.0x–3.0x), Straighten (-15°..+15° auto-inscribed), & 'original'/'4:5'/'5:4' Crops
- * - 14 PaleDot & Film Stocks (including Tide Matte, Apex 3D, Mist Glow, Solar Halo)
+ * - 14 BlueDot & Film Stocks (including Tide Matte, Apex 3D, Mist Glow, Solar Halo)
  * - Seamless tiled full-resolution export (JPEG 95%/100% & lossless Master PNG)
  */
 (function (global) {
@@ -176,7 +176,7 @@
     }
   ];
 
-  // PaleDot v13: extra cool-shadow / warm-highlight separation baked into each LUT.
+  // BlueDot v13: extra cool-shadow / warm-highlight separation baked into each LUT.
   // Kept subtle on top of each stock's own split so blues/cyans stay clean and
   // amber/terracotta highlights do not collapse into pastel neutrals.
   const SPLIT_TONING = {
@@ -196,24 +196,26 @@
     'solar-halo':     { shadow: [-0.004, 0.002, 0.009], high: [0.013, 0.006, -0.007], strength: 1.05 }
   };
 
-  // PaleDot v13 automatic "clarity + highlight roll-off" per stock.
+  // BlueDot v13 automatic "clarity + highlight roll-off" per stock.
   const V13_LOOKS = {
-    'classic-chrome': { clarity: 0.30, rolloff: 0.62 },
-    'classic-neg':    { clarity: 0.32, rolloff: 0.66 },
-    'velvia':         { clarity: 0.36, rolloff: 0.72 },
-    'nostalgic-neg':  { clarity: 0.34, rolloff: 0.60 },
-    'portra-400':     { clarity: 0.26, rolloff: 0.56 },
-    'cinestill-800t': { clarity: 0.36, rolloff: 0.74 },
+    'classic-chrome': { clarity: 0.27, rolloff: 0.62 },
+    'classic-neg':    { clarity: 0.30, rolloff: 0.66 },
+    'velvia':         { clarity: 0.35, rolloff: 0.72 },
+    'nostalgic-neg':  { clarity: 0.33, rolloff: 0.60 },
+    'portra-400':     { clarity: 0.22, rolloff: 0.56 },
+    'cinestill-800t': { clarity: 0.35, rolloff: 0.74 },
     'cinema-2383':    { clarity: 0.38, rolloff: 0.70 },
-    'vintage-70s':    { clarity: 0.28, rolloff: 0.58 },
-    'cyberpunk':      { clarity: 0.42, rolloff: 0.78 },
-    'gta-vice':       { clarity: 0.34, rolloff: 0.70 },
-    'tide-matte':     { clarity: 0.24, rolloff: 0.54 },
-    'apex-3d':        { clarity: 0.44, rolloff: 0.68 },
-    'mist-glow':      { clarity: 0.28, rolloff: 0.76 },
-    'solar-halo':     { clarity: 0.30, rolloff: 0.82 }
+    'vintage-70s':    { clarity: 0.24, rolloff: 0.58 },
+    'cyberpunk':      { clarity: 0.41, rolloff: 0.78 },
+    'gta-vice':       { clarity: 0.33, rolloff: 0.70 },
+    'tide-matte':     { clarity: 0.19, rolloff: 0.54 },
+    'apex-3d':        { clarity: 0.43, rolloff: 0.68 },
+    'mist-glow':      { clarity: 0.24, rolloff: 0.76 },
+    'solar-halo':     { clarity: 0.27, rolloff: 0.82 }
   };
 
+  // Strictly 'original', '4:5' (Vertical), and '5:4' (Horizontal)
+  const CROP_RATIOS = {
     '4:5': 4.0 / 5.0,
     '5:4': 5.0 / 4.0
   };
@@ -262,7 +264,7 @@
       const norm = 1.0 / (1.0 + shoulder);
       v = 0.62 + 0.38 * (compressed / norm);
     }
-    // PaleDot v13: only the matte look keeps intentionally lifted blacks.
+    // BlueDot v13: only the matte look keeps intentionally lifted blacks.
     // Every other stock gets a cleaner toe so shadows read deep instead of veiled.
     const toeLift = blackLift >= 0.055 ? blackLift : blackLift * 0.28;
     return clamp01(toeLift + v * (whiteClip - toeLift));
@@ -841,7 +843,7 @@
     uniform float u_fxGaussian;
     uniform float u_fxDoubleExp;
 
-    // PaleDot v13 tone shaping: tile-safe local clarity + global highlight shoulder
+    // BlueDot v13 tone shaping: tile-safe local clarity + global highlight shoulder
     uniform float u_localClarity;
     uniform float u_highlightRolloff;
 
@@ -1539,14 +1541,55 @@
       return clamp(mix(col, ortonMix, amount * blackProtect * neonGuard * 0.85), 0.0, 1.0);
     }
 
-    // Hue-preserving soft highlight knee so Velvia / IA Luz / Orton never clip vivid LEDs to flat white
-    vec3 applyHighlightProtection(vec3 col) {
-      float mx = max(col.r, max(col.g, col.b));
-      if (mx <= 0.86) return col;
-      float over = (mx - 0.86) / 0.14;
-      float softPeak = 0.86 + 0.14 * ((over * 1.12) / (1.0 + 0.28 * over));
-      float scale = clamp(softPeak / max(mx, 0.001), 0.0, 1.0);
-      return clamp(col * scale, 0.0, 1.0);
+    // BlueDot v13: localized micro-contrast for stone/metal/architecture relief.
+    // Samples a medium-frequency ring in tile space so exports stay seam-free.
+    vec3 applyLocalClarity(vec3 col, vec2 uv, float amount) {
+      if (amount <= 0.005) return col;
+      const vec3 REC709 = vec3(0.2126, 0.7152, 0.0722);
+      float minDim = min(u_fullImageSize.x, u_fullImageSize.y);
+      // Small radius keeps this at micro-contrast level. A wider kernel reads as
+      // embossed halos around windows, signs and silhouettes.
+      float radPx = clamp(minDim * 0.0022, 1.5, 4.5);
+      vec2 radUV = vec2(radPx) / u_tileSize;
+      float sum = 0.0;
+      float lo = 1.0;
+      float hi = 0.0;
+      for (int i = 0; i < 8; i++) {
+        float fi = float(i);
+        float ang = fi * 0.78539816;
+        float ring = mod(fi, 2.0) < 0.5 ? 1.0 : 1.9;
+        vec2 off = vec2(cos(ang), sin(ang)) * (ring * radUV);
+        float s = dot(texture2D(u_image, clamp(uv + off, 0.001, 0.999)).rgb, REC709);
+        sum += s;
+        lo = min(lo, s);
+        hi = max(hi, s);
+      }
+      float avg = sum / 8.0;
+      float lum = dot(col, REC709);
+      float detail = clamp(lum - avg, -0.07, 0.07);
+      // Soften across violent luminance jumps, and never darken the rim around a
+      // hot highlight (sun, LED sign, window) or brighten it around deep black.
+      float rangeGuard = 1.0 - smoothstep(0.32, 0.62, hi - lo);
+      float posGuard = 1.0 - smoothstep(0.03, 0.15, lo);
+      float negGuard = 1.0 - smoothstep(0.80, 0.97, hi);
+      float shaped = detail > 0.0 ? detail * posGuard : detail * negGuard;
+      float midMask = smoothstep(0.045, 0.22, lum) * (1.0 - smoothstep(0.80, 0.98, lum));
+      float boost = shaped * amount * midMask * rangeGuard;
+      float target = clamp(lum + boost, 0.0, 1.0);
+      return clamp(col * (target / max(lum, 0.0015)), 0.0, 1.0);
+    }
+
+    // Hue-preserving highlight shoulder (v13) so Velvia / IA Luz / Orton never
+    // clip vivid LEDs, windows or signs into solid white. The cubic term keeps the
+    // slope at 1.0 right after the 0.62 knee (no washed midtones) and concentrates
+    // the compression near white, capping the channel luminance around 0.947.
+    vec3 applyHighlightProtection(vec3 col, float amount) {
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      if (amount <= 0.002 || luma <= 0.62) return col;
+      float t = clamp((luma - 0.62) / 0.38, 0.0, 1.0);
+      float mapped = 0.62 + 0.38 * (t - 0.14 * t * t * t);
+      vec3 rolled = col * (mapped / max(luma, 0.001));
+      return clamp(mix(col, rolled, clamp(amount, 0.0, 1.0)), 0.0, 1.0);
     }
 
     // 5. Creative Effects Suite (HDR, Film, Motion Blur, Gaussian, Double Exposure, Pro-Mist Glow, Dreaming)
@@ -1794,6 +1837,11 @@
         graded = mix(graded, g2, clamp(u_intensity2, 0.0, 1.0));
       }
 
+      // BlueDot v13: local clarity on the graded image before pictorial effects.
+      if (u_localClarity > 0.005) {
+        graded = applyLocalClarity(graded, imgUV, clamp(u_localClarity, 0.0, 1.0));
+      }
+
       // Pictorial Orton Glow, Creative Effects Suite & Directional Radial Light
       if (u_fxHdr > 0.005) {
         graded = applyHdrEffect(graded, imgUV, clamp(u_fxHdr, 0.0, 1.0));
@@ -1840,7 +1888,7 @@
       }
 
       // Hue-preserving highlight roll-off before film grain
-      graded = applyHighlightProtection(graded);
+      graded = applyHighlightProtection(graded, clamp(u_highlightRolloff, 0.0, 1.0));
 
       float activeWeight = max(clamp(u_intensity, 0.0, 1.0), (u_hasSecondLut > 0.5 ? clamp(u_intensity2, 0.0, 1.0) : 0.0));
       float effectiveGrain = u_fxGrain >= 0.0 ? (u_fxGrain * 0.085) : (u_grain * activeWeight);
@@ -1993,7 +2041,9 @@
       fxGrain: gl.getUniformLocation(program, 'u_fxGrain'),
       fxDream: gl.getUniformLocation(program, 'u_fxDream'),
       fxGaussian: gl.getUniformLocation(program, 'u_fxGaussian'),
-      fxDoubleExp: gl.getUniformLocation(program, 'u_fxDoubleExp')
+      fxDoubleExp: gl.getUniformLocation(program, 'u_fxDoubleExp'),
+      localClarity: gl.getUniformLocation(program, 'u_localClarity'),
+      highlightRolloff: gl.getUniformLocation(program, 'u_highlightRolloff')
     };
 
     gl.uniform1i(uniforms.image, 0);
@@ -2160,6 +2210,50 @@
       gl.uniform2f(u.eyeRight, 0.55, 0.45);
       gl.uniform4f(u.mouthRect, 0.5, 0.6, 0.08, 0.04);
     }
+  }
+
+  // BlueDot v13 look resolver: per-stock clarity + highlight shoulder, boosted
+  // automatically when IA Luz/Dark is actually active, overridable via options.
+  function resolveV13Look(preset, preset2, intensity2, opts, aiProfile, aiLightStrength, aiDarkStrength) {
+    const base = (preset && V13_LOOKS[preset.id]) || { clarity: 0.30, rolloff: 0.65 };
+    let clarity = base.clarity;
+    let rolloff = base.rolloff;
+
+    if (preset2) {
+      const second = V13_LOOKS[preset2.id];
+      if (second) {
+        const mixWeight = clamp(typeof intensity2 === 'number' ? intensity2 : 0.0, 0.0, 1.0) * 0.5;
+        clarity = clarity * (1.0 - mixWeight) + second.clarity * mixWeight;
+        rolloff = rolloff * (1.0 - mixWeight) + second.rolloff * mixWeight;
+      }
+    }
+
+    const aiWeight = Math.max(
+      clamp(typeof aiLightStrength === 'number' ? aiLightStrength : 0.0, 0.0, 1.0),
+      clamp(typeof aiDarkStrength === 'number' ? aiDarkStrength : 0.0, 0.0, 1.0)
+    );
+    if (aiProfile && aiWeight > 0.005) {
+      clarity += 0.06 * aiWeight;
+      const hi = clamp((aiProfile.highlightRec || 0.0) / 0.65, 0.0, 1.0);
+      rolloff += 0.10 * aiWeight * hi;
+    }
+
+    if (opts) {
+      if (typeof opts.localClarity === 'number') clarity = opts.localClarity;
+      if (typeof opts.highlightRolloff === 'number') rolloff = opts.highlightRolloff;
+    }
+
+    return {
+      clarity: clamp(clarity, 0.0, 1.0),
+      rolloff: clamp(rolloff, 0.0, 1.0)
+    };
+  }
+
+  function applyLookUniforms(pipe, preset, preset2, intensity2, opts, aiProfile, aiLightStrength, aiDarkStrength) {
+    const look = resolveV13Look(preset, preset2, intensity2, opts, aiProfile, aiLightStrength, aiDarkStrength);
+    pipe.gl.uniform1f(pipe.uniforms.localClarity, look.clarity);
+    pipe.gl.uniform1f(pipe.uniforms.highlightRolloff, look.rolloff);
+    return look;
   }
 
   // ---------- 5-Genre Computer Vision Classifier & Creative Recipe Advisor ----------
@@ -2931,7 +3025,7 @@
     return tex;
   }
 
-  class PaleDotEngine {
+  class BlueDotEngine {
     constructor(previewCanvas) {
       this.previewCanvas = previewCanvas;
       this.isReady = false;
@@ -3593,6 +3687,7 @@
       gl.uniform1f(pipe.uniforms.fxDoubleExp, typeof opts.fxDoubleExp === 'number' ? opts.fxDoubleExp : 0.0);
 
       applyAIUniforms(pipe, preset, aiProfile, aiLightStrength, aiDarkStrength);
+      applyLookUniforms(pipe, preset, preset2, intensity2, opts, aiProfile, aiLightStrength, aiDarkStrength);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       return st;
@@ -3687,6 +3782,7 @@
         gl.uniform1f(pipe.uniforms.fxDoubleExp, 0.0);
 
         applyAIUniforms(pipe, preset, aiProfile, aiLightStrength, aiDarkStrength);
+        applyLookUniforms(pipe, preset, null, 0.0, null, aiProfile, aiLightStrength, aiDarkStrength);
 
         gl.drawArrays(gl.TRIANGLES, 0, 6);
         results[preset.id] = this._thumbCanvas.toDataURL('image/jpeg', 0.82);
@@ -3780,7 +3876,10 @@
       const popPad = subjectPop > 0.005 ? 16 : 0;
       const sharpPad = sharpStrength > 0.01 || deblurStrength > 0.01 || aiAutoSharp > 0.01 || denoiseVal > 0.01 || fusionMode === 1 ? 32 : 0;
       const fxPad = (fxGlow > 0.005 || fxMotionBlur > 0.005 || fxDream > 0.005 || fxGaussian > 0.005 || fxHdr > 0.005) ? Math.min(72, Math.ceil(minDim * 0.022) + 8) : 0;
-      const pad = Math.max(haloPad, aiPad, ortonPad, popPad, sharpPad, fxPad);
+      const v13Look = resolveV13Look(preset, preset2, intensity2, opts, aiProfile, aiLightStrength, aiDarkStrength);
+      const clarityRadPx = Math.min(4.5, Math.max(1.5, minDim * 0.0022));
+      const clarityPad = v13Look.clarity > 0.005 ? Math.min(24, Math.ceil(clarityRadPx * 1.9) + 6) : 0;
+      const pad = Math.max(haloPad, aiPad, ortonPad, popPad, sharpPad, fxPad, clarityPad);
 
       const maxTileWithPad = Math.min(2048, maxTex);
       const tileCore = Math.max(256, maxTileWithPad - pad * 2);
@@ -3858,6 +3957,8 @@
         gl.uniform1f(exportPipe.uniforms.fxDoubleExp, fxDoubleExp);
 
         applyAIUniforms(exportPipe, preset, aiProfile, aiLightStrength, aiDarkStrength);
+        gl.uniform1f(exportPipe.uniforms.localClarity, v13Look.clarity);
+        gl.uniform1f(exportPipe.uniforms.highlightRolloff, v13Look.rolloff);
 
         for (let dy = 0; dy < outH; dy += tileCore) {
           const th = Math.min(tileCore, outH - dy);
@@ -4177,7 +4278,7 @@
     };
   }
 
-  function drawPaleDotStampOnCtx(ctx, boxX, boxY, boxW, boxH, customLogoImg, opacity) {
+  function drawBlueDotStampOnCtx(ctx, boxX, boxY, boxW, boxH, customLogoImg, opacity) {
     if (!ctx || boxW < 8 || boxH < 8) return;
     const alpha = typeof opacity === 'number' ? opacity : 0.80;
     const refDim = Math.min(boxW, boxH);
@@ -4207,7 +4308,7 @@
 
     const fontSize = Math.max(11, refDim * 0.025);
     ctx.font = `400 ${fontSize.toFixed(1)}px Georgia, "Iowan Old Style", "Times New Roman", serif`;
-    const label = 'PaleDot';
+    const label = 'BlueDot';
     const textW = ctx.measureText(label).width;
     const ringR = fontSize * 0.40;
     const gap = fontSize * 0.36;
@@ -4217,12 +4318,12 @@
     ctx.beginPath();
     ctx.arc(ringCx, centerY, ringR, 0, Math.PI * 2);
     ctx.lineWidth = Math.max(1.2, fontSize * 0.085);
-    ctx.strokeStyle = '#D8C8B4';
+    ctx.strokeStyle = '#A7BAAA';
     ctx.stroke();
 
     ctx.beginPath();
     ctx.arc(ringCx, centerY, Math.max(1.6, ringR * 0.34), 0, Math.PI * 2);
-    ctx.fillStyle = '#8AB4C8';
+    ctx.fillStyle = '#758B7C';
     ctx.fill();
 
     ctx.textAlign = 'left';
@@ -4249,7 +4350,7 @@
       out = out + '…';
     }
     ctx.save();
-    if ('letterSpacing' in ctx && text === 'THE PALE BLUE DOT') {
+    if ('letterSpacing' in ctx && text === 'BLUEDOT') {
       ctx.letterSpacing = '0.16em';
     }
     ctx.textAlign = align;
@@ -4267,7 +4368,7 @@
 
     if (!frameOn) {
       const ctx = srcCanvas.getContext('2d', { alpha: false });
-      drawPaleDotStampOnCtx(
+      drawBlueDotStampOnCtx(
         ctx,
         0,
         0,
@@ -4311,7 +4412,7 @@
 
     // Stamp placed strictly inside the photo corner so it never collides with bottom-right EXIF params
     if (stampOn) {
-      drawPaleDotStampOnCtx(
+      drawBlueDotStampOnCtx(
         ctx,
         sidePad,
         topPad,
@@ -4326,7 +4427,7 @@
     const topLeft = meta.dateStr || '';
     const topRight = (branding.frameTitle || '').trim();
     const botLeft = meta.gearLine || '';
-    const botCenter = 'THE PALE BLUE DOT';
+    const botCenter = 'BLUEDOT';
     const botRight = meta.paramsLine || '';
 
     const mainCol = isGraphite ? '#EFECE6' : '#1B1D1E';
@@ -4368,7 +4469,7 @@
     if (w < 8 || h < 8) return;
     const ctx = overlayCanvas.getContext('2d');
     ctx.clearRect(0, 0, w, h);
-    drawPaleDotStampOnCtx(ctx, 0, 0, w, h, customLogoImg, typeof opacity === 'number' ? opacity : 0.80);
+    drawBlueDotStampOnCtx(ctx, 0, 0, w, h, customLogoImg, typeof opacity === 'number' ? opacity : 0.80);
     overlayCanvas.classList.remove('is-hidden');
   }
 
@@ -4399,15 +4500,23 @@
     }
   }
 
-  PaleDotEngine.computeTransformState = computeTransformState;
-  PaleDotEngine.computeCropRect = computeCropRect;
-  PaleDotEngine.computeSmartOffsetForCrop = computeSmartOffsetForCrop;
-  PaleDotEngine.computeSocialDimensions = computeSocialDimensions;
-  PaleDotEngine.generateLUTData = generateLUTData;
-  PaleDotEngine.finalizeCanvasBlob = finalizeSocialCanvasExport;
-  PaleDotEngine.formatExifMetadata = formatExifMetadata;
-  PaleDotEngine.renderEditorialStampPreview = renderEditorialStampPreview;
-  PaleDotEngine.applyEditorialBrandingToCanvas = applyEditorialBrandingToCanvas;
+  BlueDotEngine.computeTransformState = computeTransformState;
+  BlueDotEngine.computeCropRect = computeCropRect;
+  BlueDotEngine.computeSmartOffsetForCrop = computeSmartOffsetForCrop;
+  BlueDotEngine.computeSocialDimensions = computeSocialDimensions;
+  BlueDotEngine.generateLUTData = generateLUTData;
+  BlueDotEngine.finalizeCanvasBlob = finalizeSocialCanvasExport;
+  BlueDotEngine.formatExifMetadata = formatExifMetadata;
+  BlueDotEngine.renderEditorialStampPreview = renderEditorialStampPreview;
+  BlueDotEngine.applyEditorialBrandingToCanvas = applyEditorialBrandingToCanvas;
   global.FILM_PRESETS = FILM_PRESETS;
-  global.PaleDotEngine = PaleDotEngine;
+
+  // The canvas engine is always exposed as a *constructor* (never an object or
+  // an instance). BlueDotEngine is the canonical name; the legacy alias points
+  // to the very same class so an older cached controller that still calls
+  // `new window.PaleDotEngine(...)` keeps working after the rename.
+  global.BlueDotEngine = BlueDotEngine;
+  if (typeof global.PaleDotEngine !== 'function') {
+    global.PaleDotEngine = BlueDotEngine;
+  }
 })(window);
