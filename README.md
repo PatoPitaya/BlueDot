@@ -13,7 +13,8 @@ Editor móvil **offline-first** (PWA) de fotos y vídeo en tiempo real con **Web
   - Exportación **Redes HD** (rápida y ligera en RAM móvil), **Full 42MP** y **Master PNG** sin costuras por tiles, con **Sello BlueDot** y **Marco Editorial EXIF** opcional.
 - **Editor de Vídeo GPU**:
   - Perfiles `Auto / PP Off`, `Sony HLG (PP10)` y `Sony S-Log2 / Cine4` con LUTs 3D y *dithering* anti-banding.
-  - Formatos `16:9`, `9:16 Reels` y `4:5 Feed` con reencuadre horizontal, recorte Inicio/Fin, cámara lenta (`0.5×` / `0.25×`), **IBIS 6%** y exportación `Redes 1080p` / `Master 4K 60fps`.
+  - Formatos `16:9`, `9:16 Reels` y `4:5 Feed` con reencuadre 2D, giro `0°/90°/180°/270°`, enderezado fino (`±15°`), zoom de recorte (`1×–3×`), recorte Inicio/Fin con marcas rápidas, cámara lenta (`0.5×` / `0.25×`), **IBIS 6%** y exportación `Redes 1080p` / `Master 4K 60fps`.
+  - Exportación con captura manual de fotogramas GPU (`captureStream(0)` + `requestFrame`) para evitar cortes, frames duplicados y arranques en negro; presets con caché de LUT y miniaturas en vivo.
 
 ## Uso local (Wi-Fi + QR)
 - En Windows: doble clic en `abrir_en_celular.bat` o ejecuta:

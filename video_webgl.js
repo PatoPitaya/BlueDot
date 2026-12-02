@@ -141,6 +141,39 @@
       defaultSpatial: { subjectPop: 0.0, skyDrama: 0.0, foregroundAnchor: 0.0, ortonGlow: 0.0, radialLight: 0.0 }
     },
     {
+      id: 'vintage-70s',
+      name: 'Vintage 70s',
+      shortName: 'Vintage 70s',
+      slug: 'Vintage70s',
+      color: '#D49B4B',
+      grain: 0.032,
+      halation: 0.06,
+      halationTint: [1.0, 0.62, 0.24],
+      defaultSpatial: { subjectPop: 0.0, skyDrama: 0.0, foregroundAnchor: 0.0, ortonGlow: 0.0, radialLight: 0.0 }
+    },
+    {
+      id: 'cyberpunk',
+      name: 'Cyberpunk',
+      shortName: 'Cyberpunk',
+      slug: 'Cyberpunk',
+      color: '#C84BC4',
+      grain: 0.022,
+      halation: 0.28,
+      halationTint: [1.0, 0.20, 0.65],
+      defaultSpatial: { subjectPop: 0.15, skyDrama: 0.0, foregroundAnchor: 0.0, ortonGlow: 0.0, radialLight: 0.0 }
+    },
+    {
+      id: 'gta-vice',
+      name: 'GTA Vice',
+      shortName: 'GTA Vice',
+      slug: 'GTAVice',
+      color: '#F2798F',
+      grain: 0.020,
+      halation: 0.18,
+      halationTint: [1.0, 0.45, 0.55],
+      defaultSpatial: { subjectPop: 0.10, skyDrama: 0.15, foregroundAnchor: 0.0, ortonGlow: 0.12, radialLight: 0.0 }
+    },
+    {
       id: 'acros-bw',
       name: 'Acros B&N',
       shortName: 'Acros B&N',
@@ -152,6 +185,8 @@
       defaultSpatial: { subjectPop: 0.15, skyDrama: 0.20, foregroundAnchor: 0.15, ortonGlow: 0.0, radialLight: 0.0 }
     }
   ];
+
+  const LUT_CACHE = {};
 
   function clamp(v, lo, hi) {
     return v < lo ? lo : (v > hi ? hi : v);
@@ -214,58 +249,103 @@
   }
 
   function buildVideoLUTData(presetId) {
-    if (presetId === 'acros-bw') {
-      return generateAcrosLUTData();
+    const key = presetId || 'tide-matte';
+    if (LUT_CACHE[key]) return LUT_CACHE[key];
+    let data;
+    if (key === 'acros-bw') {
+      data = generateAcrosLUTData();
+    } else if (global.BlueDotEngine && typeof global.BlueDotEngine.generateLUTData === 'function') {
+      data = global.BlueDotEngine.generateLUTData(key);
+    } else {
+      data = generateAcrosLUTData();
     }
-    if (global.BlueDotEngine && typeof global.BlueDotEngine.generateLUTData === 'function') {
-      return global.BlueDotEngine.generateLUTData(presetId);
-    }
-    return generateAcrosLUTData();
+    LUT_CACHE[key] = data;
+    return data;
   }
 
-  // ---------- Format Crop & IBIS UV Math ----------
+  // ---------- Format Crop, Zoom, Rotation & IBIS UV Math ----------
 
   const VIDEO_FORMAT_RATIOS = {
+    'orig': null,
+    // "16:9 Orig" conserva la proporción original (y su orientación al girar).
     '16:9': null,
     '9:16': 9.0 / 16.0,
-    '4:5':  4.0 / 5.0
+    '4:5':  4.0 / 5.0,
+    '1:1':  1.0
   };
 
-  function computeVideoCropUV(srcW, srcH, formatId, panX, ibisEnabled) {
-    const w = Math.max(1, srcW || 1920);
-    const h = Math.max(1, srcH || 1080);
-    const srcRatio = w / h;
+  function computeVideoCropUV(srcW, srcH, formatId, panX, panY, zoom, rotateDeg, angleDeg, ibisEnabled) {
+    const vw = Math.max(1, srcW || 1920);
+    const vh = Math.max(1, srcH || 1080);
+
+    // Normalize discrete 90° steps and fine straighten angle
+    const rotStep = (((Math.round((rotateDeg || 0) / 90) % 4) + 4) % 4) * 90;
+    const fineAng = clamp(typeof angleDeg === 'number' ? angleDeg : 0.0, -15.0, 15.0);
+    const totalRad = ((rotStep + fineAng) * Math.PI) / 180.0;
+    const cosR = Math.cos(totalRad);
+    const sinR = Math.sin(totalRad);
+    const ca = Math.abs(cosR);
+    const sa = Math.abs(sinR);
+
+    const swapDims = rotStep === 90 || rotStep === 270;
+    const rotW = swapDims ? vh : vw;
+    const rotH = swapDims ? vw : vh;
+    const rotRatio = rotW / rotH;
     const targetRatio = VIDEO_FORMAT_RATIOS[formatId];
 
-    let scaleX = 1.0;
-    let scaleY = 1.0;
-    let canPanX = false;
-
+    let baseW = rotW;
+    let baseH = rotH;
     if (targetRatio) {
-      if (srcRatio > targetRatio) {
-        scaleX = targetRatio / srcRatio;
-        scaleY = 1.0;
-        canPanX = (1.0 - scaleX) > 0.015;
-      } else if (srcRatio < targetRatio) {
-        scaleX = 1.0;
-        scaleY = srcRatio / targetRatio;
+      if (rotRatio > targetRatio) {
+        baseH = rotH;
+        baseW = rotH * targetRatio;
+      } else {
+        baseW = rotW;
+        baseH = rotW / targetRatio;
       }
     }
 
-    // Soft 6% IBIS stabilization margin
-    const ibisScale = ibisEnabled ? (1.0 / 1.06) : 1.0;
-    scaleX *= ibisScale;
-    scaleY *= ibisScale;
+    // Auto-inscribed scale so rotated rectangle stays 100% inside [0..vw, 0..vh]
+    const sFit = Math.max(
+      (baseW * ca + baseH * sa) / vw,
+      (baseW * sa + baseH * ca) / vh,
+      1.0
+    );
+    const z = clamp(typeof zoom === 'number' ? zoom : 1.0, 1.0, 3.0);
+    const ibisScale = ibisEnabled ? 1.06 : 1.0;
+    const totalScale = sFit * z * ibisScale;
 
-    const maxPanX = Math.max(0.0, (1.0 - scaleX) * 0.5);
-    const clampedPan = clamp(typeof panX === 'number' ? panX : 0.0, -1.0, 1.0);
-    const centerX = 0.5 + clampedPan * maxPanX;
+    const effW = baseW / totalScale;
+    const effH = baseH / totalScale;
+
+    const boundW = effW * ca + effH * sa;
+    const boundH = effW * sa + effH * ca;
+    const maxPanX = Math.max(0.0, (vw - boundW) * 0.5);
+    const maxPanY = Math.max(0.0, (vh - boundH) * 0.5);
+
+    const px = clamp(typeof panX === 'number' ? panX : 0.0, -1.0, 1.0);
+    const py = clamp(typeof panY === 'number' ? panY : 0.0, -1.0, 1.0);
+    const cx = vw * 0.5 + px * maxPanX;
+    const cy = vh * 0.5 + py * maxPanY;
+
+    const uvAxisX = [(effW * cosR) / vw, (-effW * sinR) / vh];
+    const uvAxisY = [(effH * sinR) / vw, (effH * cosR) / vh];
 
     return {
-      uvCenter: [centerX, 0.5],
-      uvScale: [scaleX, scaleY],
-      canPanX,
-      outRatio: targetRatio || srcRatio
+      uvCenter: [cx / vw, cy / vh],
+      uvAxisX,
+      uvAxisY,
+      uvScale: [Math.hypot(uvAxisX[0], uvAxisX[1]), Math.hypot(uvAxisY[0], uvAxisY[1])],
+      cosR,
+      sinR,
+      maxPanX,
+      maxPanY,
+      canPanX: maxPanX > 2.0,
+      canPanY: maxPanY > 2.0,
+      canPan: maxPanX > 2.0 || maxPanY > 2.0,
+      outRatio: targetRatio || rotRatio,
+      effW: Math.max(2, Math.round(effW)),
+      effH: Math.max(2, Math.round(effH))
     };
   }
 
@@ -291,7 +371,8 @@
     uniform sampler2D u_lut;
     uniform vec2 u_texSize;
     uniform vec2 u_uvCenter;
-    uniform vec2 u_uvScale;
+    uniform vec2 u_uvAxisX;
+    uniform vec2 u_uvAxisY;
 
     uniform float u_camProfile;
     uniform float u_intensity;
@@ -329,7 +410,7 @@
 
     vec2 mapFrameUV(vec2 uv) {
       vec2 rel = uv - vec2(0.5);
-      return clamp(u_uvCenter + rel * u_uvScale, vec2(0.001), vec2(0.999));
+      return clamp(u_uvCenter + rel.x * u_uvAxisX + rel.y * u_uvAxisY, vec2(0.001), vec2(0.999));
     }
 
     vec3 huePreservingShoulder(vec3 lin, float knee, float gain) {
@@ -433,16 +514,24 @@
       return mix(sampleLUTSlice(c, b0), sampleLUTSlice(c, b1), f);
     }
 
+    // Fast approximate display-space sample for neighbor blur taps (avoids 25x exp/pow CST calls per pixel)
+    vec3 fastTapDisplay(vec3 raw, float profile) {
+      if (profile < 0.5) return raw;
+      if (profile < 1.5) return clamp(pow(max(raw, vec3(0.001)), vec3(0.85)) * 1.12, 0.0, 1.0);
+      return clamp((raw - 0.025) * 1.32, 0.0, 1.0);
+    }
+
     vec3 applySpatialMasks(vec3 graded, vec2 screenUV, vec2 frameUV) {
       vec3 col = graded;
-      vec2 stepUV = (vec2(3.5) / max(u_texSize, vec2(64.0))) * u_uvScale;
+      vec2 uvScale = vec2(length(u_uvAxisX), length(u_uvAxisY));
+      vec2 stepUV = (vec2(3.5) / max(u_texSize, vec2(64.0))) * uvScale;
 
       // 1. Subject Pop 3D vs Cool Background
       if (u_subjectPop > 0.005) {
-        vec3 n1 = applyCameraCST(texture2D(u_video, clamp(frameUV + vec2( stepUV.x, 0.0), 0.001, 0.999)).rgb, u_camProfile);
-        vec3 n2 = applyCameraCST(texture2D(u_video, clamp(frameUV + vec2(-stepUV.x, 0.0), 0.001, 0.999)).rgb, u_camProfile);
-        vec3 n3 = applyCameraCST(texture2D(u_video, clamp(frameUV + vec2(0.0,  stepUV.y), 0.001, 0.999)).rgb, u_camProfile);
-        vec3 n4 = applyCameraCST(texture2D(u_video, clamp(frameUV + vec2(0.0, -stepUV.y), 0.001, 0.999)).rgb, u_camProfile);
+        vec3 n1 = fastTapDisplay(texture2D(u_video, clamp(frameUV + vec2( stepUV.x, 0.0), 0.001, 0.999)).rgb, u_camProfile);
+        vec3 n2 = fastTapDisplay(texture2D(u_video, clamp(frameUV + vec2(-stepUV.x, 0.0), 0.001, 0.999)).rgb, u_camProfile);
+        vec3 n3 = fastTapDisplay(texture2D(u_video, clamp(frameUV + vec2(0.0,  stepUV.y), 0.001, 0.999)).rgb, u_camProfile);
+        vec3 n4 = fastTapDisplay(texture2D(u_video, clamp(frameUV + vec2(0.0, -stepUV.y), 0.001, 0.999)).rgb, u_camProfile);
         float avgL = dot((n1 + n2 + n3 + n4) * 0.25, vec3(0.2126, 0.7152, 0.0722));
         float curL = dot(col, vec3(0.2126, 0.7152, 0.0722));
         float hiFreq = clamp(abs(curL - avgL) * 7.5, 0.0, 1.0);
@@ -477,7 +566,7 @@
 
       // 3. Orton Glow (8-tap radial Gaussian bloom on highlights while keeping deep blacks)
       if (u_ortonGlow > 0.005) {
-        vec2 ortonRad = (vec2(10.0) / max(u_texSize, vec2(64.0))) * u_uvScale;
+        vec2 ortonRad = (vec2(10.0) / max(u_texSize, vec2(64.0))) * uvScale;
         vec3 bloom = vec3(0.0);
         const float GOLDEN = 2.39996323;
         for (int i = 0; i < 8; i++) {
@@ -485,7 +574,7 @@
           float nr = 0.45 + 0.55 * sqrt((fi + 0.5) / 8.0);
           float ang = fi * GOLDEN;
           vec2 off = vec2(cos(ang), sin(ang)) * (nr * ortonRad);
-          vec3 s = applyCameraCST(texture2D(u_video, clamp(frameUV + off, 0.001, 0.999)).rgb, u_camProfile);
+          vec3 s = fastTapDisplay(texture2D(u_video, clamp(frameUV + off, 0.001, 0.999)).rgb, u_camProfile);
           float sl = dot(s, vec3(0.2126, 0.7152, 0.0722));
           float wHi = smoothstep(0.58, 0.96, sl);
           bloom += s * wHi;
@@ -518,7 +607,8 @@
 
     vec3 computeHalation(vec2 frameUV) {
       if (u_halation <= 0.005) return vec3(0.0);
-      vec2 rad = (vec2(8.0) / max(u_texSize, vec2(64.0))) * u_uvScale;
+      vec2 uvScale = vec2(length(u_uvAxisX), length(u_uvAxisY));
+      vec2 rad = (vec2(8.0) / max(u_texSize, vec2(64.0))) * uvScale;
       float acc = 0.0;
       const float GOLDEN = 2.39996323;
       for (int i = 0; i < 8; i++) {
@@ -533,13 +623,14 @@
     }
 
     vec3 applyVideoHdr(vec3 col, vec2 frameUV, float amount) {
-      vec2 stepUV = (vec2(6.0) / max(u_texSize, vec2(64.0))) * u_uvScale;
+      vec2 uvScale = vec2(length(u_uvAxisX), length(u_uvAxisY));
+      vec2 stepUV = (vec2(6.0) / max(u_texSize, vec2(64.0))) * uvScale;
       const vec3 REC709 = vec3(0.2126, 0.7152, 0.0722);
       float avgL = 0.25 * (
-        dot(applyCameraCST(texture2D(u_video, clamp(frameUV + vec2( stepUV.x, 0.0), 0.001, 0.999)).rgb, u_camProfile), REC709) +
-        dot(applyCameraCST(texture2D(u_video, clamp(frameUV + vec2(-stepUV.x, 0.0), 0.001, 0.999)).rgb, u_camProfile), REC709) +
-        dot(applyCameraCST(texture2D(u_video, clamp(frameUV + vec2(0.0,  stepUV.y), 0.001, 0.999)).rgb, u_camProfile), REC709) +
-        dot(applyCameraCST(texture2D(u_video, clamp(frameUV + vec2(0.0, -stepUV.y), 0.001, 0.999)).rgb, u_camProfile), REC709)
+        dot(fastTapDisplay(texture2D(u_video, clamp(frameUV + vec2( stepUV.x, 0.0), 0.001, 0.999)).rgb, u_camProfile), REC709) +
+        dot(fastTapDisplay(texture2D(u_video, clamp(frameUV + vec2(-stepUV.x, 0.0), 0.001, 0.999)).rgb, u_camProfile), REC709) +
+        dot(fastTapDisplay(texture2D(u_video, clamp(frameUV + vec2(0.0,  stepUV.y), 0.001, 0.999)).rgb, u_camProfile), REC709) +
+        dot(fastTapDisplay(texture2D(u_video, clamp(frameUV + vec2(0.0, -stepUV.y), 0.001, 0.999)).rgb, u_camProfile), REC709)
       );
       float lum = dot(col, REC709);
       float sh = (1.0 - smoothstep(0.02, 0.45, lum)) * 0.22;
@@ -550,14 +641,15 @@
     }
 
     vec3 applyVideoDreamGlow(vec3 col, vec2 frameUV, float amount) {
-      vec2 radUV = (vec2(14.0) / max(u_texSize, vec2(64.0))) * u_uvScale;
+      vec2 uvScale = vec2(length(u_uvAxisX), length(u_uvAxisY));
+      vec2 radUV = (vec2(14.0) / max(u_texSize, vec2(64.0))) * uvScale;
       const float GOLDEN = 2.39996323;
       vec3 mist = vec3(0.0);
       for (int i = 0; i < 8; i++) {
         float fi = float(i);
         float ang = fi * GOLDEN;
         vec2 off = vec2(cos(ang), sin(ang)) * radUV * (0.45 + 0.55 * (fi / 7.0));
-        mist += applyCameraCST(texture2D(u_video, clamp(frameUV + off, 0.001, 0.999)).rgb, u_camProfile);
+        mist += fastTapDisplay(texture2D(u_video, clamp(frameUV + off, 0.001, 0.999)).rgb, u_camProfile);
       }
       mist /= 8.0;
       vec3 pastel = mist * vec3(1.05, 1.01, 0.96) + vec3(0.020, 0.012, 0.016);
@@ -656,8 +748,9 @@
   }
 
   class BlueDotVideoEngine {
-    constructor(canvas) {
+    constructor(canvas, engineOpts) {
       this.canvas = canvas;
+      this.preserveDrawingBuffer = !!(engineOpts && engineOpts.preserveDrawingBuffer);
       this.gl = null;
       this.program = null;
       this.quadBuffer = null;
@@ -671,6 +764,8 @@
       });
       this.scratchCanvas = null;
       this.scratchCtx = null;
+      this._thumbCanvas = null;
+      this._thumbEngine = null;
 
       this._onContextLost = (e) => {
         e.preventDefault();
@@ -696,7 +791,7 @@
         depth: false,
         stencil: false,
         antialias: false,
-        preserveDrawingBuffer: false,
+        preserveDrawingBuffer: this.preserveDrawingBuffer,
         powerPreference: 'high-performance'
       };
       const gl = this.canvas.getContext('webgl', opts) || this.canvas.getContext('experimental-webgl', opts);
@@ -727,7 +822,8 @@
         lut:              gl.getUniformLocation(program, 'u_lut'),
         texSize:          gl.getUniformLocation(program, 'u_texSize'),
         uvCenter:         gl.getUniformLocation(program, 'u_uvCenter'),
-        uvScale:          gl.getUniformLocation(program, 'u_uvScale'),
+        uvAxisX:          gl.getUniformLocation(program, 'u_uvAxisX'),
+        uvAxisY:          gl.getUniformLocation(program, 'u_uvAxisY'),
         camProfile:       gl.getUniformLocation(program, 'u_camProfile'),
         intensity:        gl.getUniformLocation(program, 'u_intensity'),
         compareOriginal:  gl.getUniformLocation(program, 'u_compareOriginal'),
@@ -772,6 +868,10 @@
       if (this.lutTextures[id]) return this.lutTextures[id];
       const gl = this.gl;
       const data = buildVideoLUTData(id);
+      // Crear el LUT en TEXTURE1. Si se creara en la unidad activa (TEXTURE0),
+      // sustituiría temporalmente la textura del vídeo y el primer frame del
+      // preset mostraría el atlas del LUT en vez de la imagen.
+      gl.activeTexture(gl.TEXTURE1);
       const tex = this._createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, ATLAS_DIM, ATLAS_DIM, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
@@ -883,31 +983,38 @@
     }
 
     /**
-     * Renders current frame of HTMLVideoElement into this.canvas using WebGL 1.0.
-     * Supports dynamic target canvas dimensions (preview or fixed 1080x1920/1080x1350 export).
+     * Renders current frame of HTMLVideoElement (or Canvas) into this.canvas using WebGL 1.0.
+     * Supports rotation, straighten angle, zoom, 2D pan, and dynamic export dimensions.
      */
-    render(videoEl, opts) {
-      if (!this.gl || !this.program || !videoEl || videoEl.readyState < 2) return;
-      const vw = videoEl.videoWidth;
-      const vh = videoEl.videoHeight;
+    render(sourceEl, opts) {
+      if (!this.gl || !this.program || !sourceEl) return;
+      const isVideo = typeof sourceEl.readyState === 'number';
+      if (isVideo && sourceEl.readyState < 2) return;
+      const vw = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width;
+      const vh = sourceEl.videoHeight || sourceEl.naturalHeight || sourceEl.height;
       if (!vw || !vh) return;
 
       const options = opts || {};
-      const format = options.format || '16:9';
+      const format = options.format || 'orig';
       const panX = typeof options.panX === 'number' ? options.panX : 0.0;
+      const panY = typeof options.panY === 'number' ? options.panY : 0.0;
+      const zoom = typeof options.zoom === 'number' ? options.zoom : 1.0;
+      const rotateDeg = typeof options.rotateDeg === 'number' ? options.rotateDeg : 0;
+      const angle = typeof options.angle === 'number' ? options.angle : 0.0;
       const ibisEnabled = !!options.ibisEnabled;
-      const crop = computeVideoCropUV(vw, vh, format, panX, ibisEnabled);
+      const crop = computeVideoCropUV(vw, vh, format, panX, panY, zoom, rotateDeg, angle, ibisEnabled);
 
       let targetW = options.targetWidth || 0;
       let targetH = options.targetHeight || 0;
       if (!targetW || !targetH) {
         const cap = Math.min(this.maxTextureSize || 2048, options.maxPreviewEdge || 1440);
         const ratio = crop.outRatio;
+        const baseLong = Math.max(vw, vh);
         if (ratio >= 1.0) {
-          targetW = Math.min(vw, cap);
+          targetW = Math.min(baseLong, cap);
           targetH = Math.max(2, Math.round(targetW / ratio));
         } else {
-          targetH = Math.min(vh, cap);
+          targetH = Math.min(baseLong, cap);
           targetW = Math.max(2, Math.round(targetH * ratio));
         }
       }
@@ -924,10 +1031,15 @@
       if (!this.videoTexture) {
         this.videoTexture = this._createTexture();
       }
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.videoTexture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, videoEl);
+      if (!options.reuseTexture) {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.videoTexture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sourceEl);
+      } else {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, this.videoTexture);
+      }
 
       const preset = this.presetMap[options.presetId] || VIDEO_PRESETS[0];
       const lutTex = this._ensureLutTexture(preset.id);
@@ -936,7 +1048,8 @@
 
       gl.uniform2f(this.uniforms.texSize, vw, vh);
       gl.uniform2f(this.uniforms.uvCenter, crop.uvCenter[0], crop.uvCenter[1]);
-      gl.uniform2f(this.uniforms.uvScale, crop.uvScale[0], crop.uvScale[1]);
+      gl.uniform2f(this.uniforms.uvAxisX, crop.uvAxisX[0], crop.uvAxisX[1]);
+      gl.uniform2f(this.uniforms.uvAxisY, crop.uvAxisY[0], crop.uvAxisY[1]);
 
       const camMap = { 'auto': 0.0, 'hlg': 1.0, 'slog2': 2.0 };
       const camVal = typeof options.camProfile === 'number'
@@ -982,32 +1095,53 @@
     }
 
     /**
-     * Renders live miniature previews for all 12 presets over the current video frame.
+     * Renders live miniature previews for all presets over a downscaled snapshot
+     * of the current video frame (1 texture upload instead of 15×4K uploads).
      */
     renderPresetThumbnails(videoEl, thumbSize, baseOpts) {
       const results = {};
       if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth) return results;
 
       const dim = thumbSize || 88;
-      const offCanvas = document.createElement('canvas');
-      offCanvas.width = dim;
-      offCanvas.height = dim;
-      let tempEngine = null;
+      if (!this._thumbCanvas) {
+        this._thumbCanvas = document.createElement('canvas');
+        this._thumbCanvas.width = dim;
+        this._thumbCanvas.height = dim;
+      }
+      if (!this._thumbEngine) {
+        try {
+          this._thumbEngine = new BlueDotVideoEngine(this._thumbCanvas, { preserveDrawingBuffer: true });
+        } catch (_) {
+          return results;
+        }
+      }
+
+      const vw = videoEl.videoWidth;
+      const vh = videoEl.videoHeight;
+      const snapScale = Math.min(1.0, 180 / Math.max(vw, vh));
+      const sw = Math.max(16, Math.round(vw * snapScale));
+      const sh = Math.max(16, Math.round(vh * snapScale));
+      const snapCanvas = document.createElement('canvas');
+      snapCanvas.width = sw;
+      snapCanvas.height = sh;
 
       try {
-        tempEngine = new BlueDotVideoEngine(offCanvas);
-        const srcRatio = videoEl.videoWidth / Math.max(1, videoEl.videoHeight);
-        // Center square crop preview on each thumbnail
-        const vw = videoEl.videoWidth;
-        const vh = videoEl.videoHeight;
+        const sCtx = snapCanvas.getContext('2d', { alpha: false });
+        sCtx.drawImage(videoEl, 0, 0, sw, sh);
+
+        const rotDeg = (baseOpts && typeof baseOpts.rotateDeg === 'number') ? baseOpts.rotateDeg : 0;
         for (let i = 0; i < VIDEO_PRESETS.length; i++) {
           const p = VIDEO_PRESETS[i];
           const spatial = p.defaultSpatial || {};
-          tempEngine.render(videoEl, {
+          this._thumbEngine.render(snapCanvas, {
             presetId: p.id,
             camProfile: (baseOpts && baseOpts.camProfile) || 'auto',
-            format: srcRatio >= 1.0 ? '4:5' : '9:16',
+            format: '1:1',
             panX: 0.0,
+            panY: 0.0,
+            zoom: 1.0,
+            rotateDeg: rotDeg,
+            angle: 0.0,
             ibisEnabled: false,
             intensity: 1.0,
             aiAutoEnabled: !!(baseOpts && baseOpts.aiAutoEnabled),
@@ -1019,23 +1153,30 @@
             radialLight: spatial.radialLight || 0.0,
             targetWidth: dim,
             targetHeight: dim,
+            reuseTexture: i > 0,
             time: 0.5
           });
-          results[p.id] = offCanvas.toDataURL('image/jpeg', 0.76);
+          results[p.id] = this._thumbCanvas.toDataURL('image/jpeg', 0.78);
         }
-        void vw;
-        void vh;
       } catch (_) {
-        // Fallback: return empty map so solid colors remain cleanly visible
+        // Fallback: return partial/empty map so solid colors remain cleanly visible
       } finally {
-        if (tempEngine) tempEngine.dispose();
-        offCanvas.width = 0;
-        offCanvas.height = 0;
+        snapCanvas.width = 0;
+        snapCanvas.height = 0;
       }
       return results;
     }
 
     dispose() {
+      if (this._thumbEngine) {
+        this._thumbEngine.dispose();
+        this._thumbEngine = null;
+      }
+      if (this._thumbCanvas) {
+        this._thumbCanvas.width = 0;
+        this._thumbCanvas.height = 0;
+        this._thumbCanvas = null;
+      }
       this.canvas.removeEventListener('webglcontextlost', this._onContextLost, false);
       this.canvas.removeEventListener('webglcontextrestored', this._onContextRestored, false);
       const gl = this.gl;

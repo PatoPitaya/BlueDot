@@ -491,6 +491,7 @@
       <button id="video-profile-btn" class="pill-btn ratio-btn" type="button">Auto / PP Off</button>
       <button id="video-format-btn" class="pill-btn ratio-btn" type="button">16:9 Orig</button>
       <button id="video-speed-btn" class="pill-btn ratio-btn" type="button">1.0×</button>
+      <button id="video-rotate-btn" class="pill-btn ratio-btn" type="button" aria-label="Girar vídeo 90 grados">Giro 0°</button>
     </section>
 
     <!-- Visor WebGL de vídeo -->
@@ -514,7 +515,7 @@
 
         <div id="video-status-badge" class="ai-badge">CINE · AUTO · 1.0×</div>
         <div id="video-original-badge" class="original-badge is-hidden">ANTES · ORIGINAL</div>
-        <div id="video-reframe-hint" class="compare-hint is-hidden">Arrastra ↔ para reencuadrar · Mantén pulsado para original</div>
+        <div id="video-reframe-hint" class="compare-hint is-hidden">Arrastra para reencuadrar · Gira con el botón de arriba · Mantén pulsado para original</div>
       </div>
     </section>
 
@@ -542,6 +543,11 @@
           <span class="trim-grip"></span>
         </div>
       </div>
+      <div class="video-trim-actions" aria-label="Recorte rápido">
+        <button id="video-trim-start-btn" class="pill-btn ratio-btn" type="button">⟦ Marcar inicio</button>
+        <button id="video-trim-end-btn" class="pill-btn ratio-btn" type="button">Marcar fin ⟧</button>
+        <button id="video-trim-reset-btn" class="pill-btn ratio-btn" type="button">Restablecer</button>
+      </div>
     </section>
 
     <!-- Panel colapsable discreto IA & Óptica -->
@@ -554,13 +560,22 @@
           <button id="vid-hdr-btn" class="pill-btn ratio-btn" type="button">HDR</button>
           <button id="vid-dream-btn" class="pill-btn ratio-btn" type="button">Dream / Glow</button>
           <button id="vid-ibis-btn" class="pill-btn ratio-btn" type="button">Estabilizador IBIS 6%</button>
+          <button id="vid-reset-transform-btn" class="pill-btn ratio-btn" type="button">Reset giro/recorte</button>
           <button id="vid-quality-btn" class="pill-btn ratio-btn" type="button">Calidad: Redes 1080p</button>
         </div>
       </div>
-      <div class="drawer-sliders">
+      <div class="drawer-sliders drawer-sliders--video">
         <label class="slider-item">
-          <span class="slider-meta"><span>Intensidad del look</span><span id="vid-intensity-val" class="slider-val">100%</span></span>
+          <span class="slider-meta"><span>Intensidad</span><span id="vid-intensity-val" class="slider-val">100%</span></span>
           <input id="vid-intensity-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="100">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Enderezar</span><span id="vid-angle-val" class="slider-val">0°</span></span>
+          <input id="vid-angle-slider" class="bluedot-slider" type="range" min="-15" max="15" step="1" value="0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Zoom recorte</span><span id="vid-zoom-val" class="slider-val">1.00×</span></span>
+          <input id="vid-zoom-slider" class="bluedot-slider" type="range" min="100" max="300" step="5" value="100">
         </label>
       </div>
     </section>

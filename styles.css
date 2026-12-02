@@ -954,6 +954,20 @@ textarea {
   gap: 12px;
 }
 
+#video-opt-drawer .ratio-group {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.drawer-sliders--video {
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+
+.drawer-sliders--video .slider-item {
+  flex: 1 1 105px;
+}
+
 .drawer-sliders--compact {
   gap: 8px;
 }
@@ -1529,7 +1543,7 @@ textarea {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 6px;
   padding: 2px 10px 4px;
   overflow-x: auto;
@@ -1541,6 +1555,7 @@ textarea {
 }
 
 .video-quick-bar .pill-btn {
+  flex: 0 0 auto;
   height: 27px;
   font-size: 11px;
   padding: 0 10px;
@@ -1599,6 +1614,20 @@ textarea {
 .video-trim-badge {
   color: var(--warm-sand);
   font-weight: 600;
+}
+
+.video-trim-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-top: 1px;
+}
+
+.video-trim-actions .pill-btn {
+  height: 24px;
+  padding: 0 9px;
+  font-size: 10px;
 }
 
 .video-timeline {

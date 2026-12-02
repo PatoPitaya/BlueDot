@@ -41,6 +41,10 @@
   const videoProfileBtn    = document.getElementById('video-profile-btn');
   const videoFormatBtn     = document.getElementById('video-format-btn');
   const videoSpeedBtn      = document.getElementById('video-speed-btn');
+  const videoRotateBtn     = document.getElementById('video-rotate-btn');
+  const videoTrimStartBtn  = document.getElementById('video-trim-start-btn');
+  const videoTrimEndBtn    = document.getElementById('video-trim-end-btn');
+  const videoTrimResetBtn  = document.getElementById('video-trim-reset-btn');
   const videoPreviewWrap   = document.getElementById('video-preview-wrapper');
   const videoCanvas        = document.getElementById('video-preview-canvas');
   const videoEl            = document.getElementById('video-source-el');
@@ -72,6 +76,11 @@
   const vidQualityBtn      = document.getElementById('vid-quality-btn');
   const vidIntensitySlider = document.getElementById('vid-intensity-slider');
   const vidIntensityVal    = document.getElementById('vid-intensity-val');
+  const vidAngleSlider     = document.getElementById('vid-angle-slider');
+  const vidAngleVal        = document.getElementById('vid-angle-val');
+  const vidZoomSlider      = document.getElementById('vid-zoom-slider');
+  const vidZoomVal         = document.getElementById('vid-zoom-val');
+  const vidResetTransformBtn = document.getElementById('vid-reset-transform-btn');
   const videoFilmStrip     = document.getElementById('video-film-strip');
   const videoExportBtn     = document.getElementById('video-export-btn');
 
@@ -108,6 +117,59 @@
     const whole = Math.floor(rem);
     const tenths = Math.floor((rem - whole) * 10);
     return `${String(mins).padStart(2, '0')}:${String(whole).padStart(2, '0')}.${tenths}`;
+  }
+
+  function waitForUsableDuration(el, timeoutMs) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const good = () => Number.isFinite(el.duration) && el.duration > 0.05;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        el.removeEventListener('durationchange', onChange);
+        clearTimeout(timer);
+        resolve(good() ? el.duration : 0);
+      };
+      const onChange = () => { if (good()) finish(); };
+      el.addEventListener('durationchange', onChange);
+      const timer = setTimeout(finish, timeoutMs || 1200);
+    });
+  }
+
+  function seekOnce(el, timeSec, timeoutMs) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        el.removeEventListener('seeked', finish);
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(finish, timeoutMs || 900);
+      el.addEventListener('seeked', finish);
+      try {
+        el.currentTime = timeSec;
+      } catch (_) {
+        finish();
+      }
+    });
+  }
+
+  async function resolveVideoDuration(el) {
+    let d = el.duration;
+    if (!Number.isFinite(d) || d <= 0.05) {
+      d = await waitForUsableDuration(el, 900);
+    }
+    if (!Number.isFinite(d) || d <= 0.05) {
+      // Forzar el índice de WebM sin duración (MediaRecorder) buscando al final.
+      try {
+        await seekOnce(el, 1e7, 1000);
+        d = el.duration;
+        if (el.currentTime > 0.05) el.currentTime = 0;
+      } catch (_) {}
+    }
+    return Number.isFinite(d) && d > 0 ? d : 0;
   }
 
   let videoEngineWarned = false;
@@ -148,6 +210,10 @@
       formatIdx: 0,
       speedIdx: 0,
       panX: 0.0,
+      panY: 0.0,
+      zoom: 1.0,
+      rotateDeg: 0,
+      angle: 0.0,
       intensity: 1.0,
       aiAutoEnabled: false,
       aiProfile: null,
@@ -229,6 +295,7 @@
     const prof = PROFILES[clip.profileIdx] || PROFILES[0];
     const thumbs = eng.renderPresetThumbnails(videoEl, 84, {
       camProfile: prof.id,
+      rotateDeg: clip.rotateDeg || 0,
       aiAutoEnabled: clip.aiAutoEnabled,
       aiProfile: clip.aiProfile
     });
@@ -282,6 +349,10 @@
       camProfile: prof.id,
       format: fmt.id,
       panX: clip.panX,
+      panY: clip.panY,
+      zoom: clip.zoom,
+      rotateDeg: clip.rotateDeg,
+      angle: clip.angle,
       ibisEnabled: clip.ibisEnabled,
       intensity: clip.intensity,
       compareOriginal: isComparing,
@@ -346,7 +417,12 @@
     videoSpeedBtn.textContent = spd.label;
     videoSpeedBtn.classList.toggle('is-active', spd.val < 0.99);
 
+    const rot = (((Math.round((clip.rotateDeg || 0) / 90) % 4) + 4) % 4) * 90;
+    videoRotateBtn.textContent = `Giro ${rot}°`;
+    videoRotateBtn.classList.toggle('is-active', rot !== 0 || Math.abs(clip.angle || 0) > 0.5);
+
     const statusParts = ['CINE', prof.short, fmt.short, spd.short];
+    if (rot) statusParts.push(`G${rot}`);
     if (clip.ibisEnabled) statusParts.push('IBIS');
     if (clip.aiAutoEnabled) statusParts.push('IA');
     if (clip.videoQuality === 'master') statusParts.push('4K60');
@@ -368,6 +444,14 @@
     const pct = Math.round((clip.intensity || 0) * 100);
     vidIntensitySlider.value = String(pct);
     vidIntensityVal.textContent = `${pct}%`;
+
+    const angle = Math.round(clip.angle || 0);
+    vidAngleSlider.value = String(angle);
+    vidAngleVal.textContent = `${angle}°`;
+
+    const zoomPct = Math.round((clip.zoom || 1.0) * 100);
+    vidZoomSlider.value = String(zoomPct);
+    vidZoomVal.textContent = `${(zoomPct / 100).toFixed(2)}×`;
 
     vidIconPlay.classList.toggle('is-hidden', isPlaying);
     vidIconPause.classList.toggle('is-hidden', !isPlaying);
@@ -486,7 +570,8 @@
         videoEl.addEventListener('error', onErr, { once: true });
       });
 
-      clip.duration = Math.max(0.2, videoEl.duration || 1.0);
+      const resolvedDur = await resolveVideoDuration(videoEl);
+      clip.duration = Math.max(0.2, resolvedDur || 0);
       clip.width = videoEl.videoWidth || 1920;
       clip.height = videoEl.videoHeight || 1080;
       if (!clip.trimEnd || clip.trimEnd > clip.duration) {
@@ -602,19 +687,63 @@
     updateTimelineUI();
   });
 
+  // Algunos contenedores (WebM de MediaRecorder, MOV con índice al final) reportan
+  // una duración provisional en loadeddata y la corrigen después con durationchange.
+  // Sin esto, trimEnd se queda corto y el clip exportado dura apenas unas décimas.
+  videoEl.addEventListener('durationchange', () => {
+    const clip = clips[activeClipIdx];
+    const d = videoEl.duration;
+    if (!clip || !Number.isFinite(d) || d <= 0.1) return;
+    if (Math.abs(d - clip.duration) < 0.05) return;
+    // Solo aceptar correcciones que alargan la duración provisional; un evento
+    // tardío con un valor menor no debe encoger un clip ya válido.
+    const provisional = clip.duration <= 0.25;
+    if (d < clip.duration - 0.05 && !provisional) return;
+    const wasFull = !clip.trimEnd || Math.abs(clip.trimEnd - clip.duration) < 0.05;
+    clip.duration = d;
+    if (wasFull) {
+      clip.trimStart = 0;
+      clip.trimEnd = d;
+    } else {
+      clip.trimEnd = Math.min(clip.trimEnd, d);
+      clip.trimStart = Math.min(clip.trimStart, Math.max(0, clip.trimEnd - 0.1));
+    }
+    updateVideoControlsUI();
+    updateTimelineUI();
+  });
+
   // Preview Wrapper Interactions:
   // - Tap Play/Pause button toggles play
   // - Horizontal drag in 9:16 or 4:5 reframes subject smoothly
   // - Hold >200ms without movement previews "Antes · Original"
+  function getClipCrop(clip) {
+    const fmt = FORMATS[clip.formatIdx] || FORMATS[0];
+    const eng = ensureVideoEngine();
+    if (eng && typeof window.BlueDotVideoEngine.computeVideoCropUV === 'function') {
+      return window.BlueDotVideoEngine.computeVideoCropUV(
+        clip.width || videoEl.videoWidth || 1920,
+        clip.height || videoEl.videoHeight || 1080,
+        fmt.id,
+        clip.panX,
+        clip.panY,
+        clip.zoom,
+        clip.rotateDeg,
+        clip.angle,
+        clip.ibisEnabled
+      );
+    }
+    return { canPanX: fmt.id !== '16:9', canPanY: false, maxPanX: 0, maxPanY: 0 };
+  }
+
   videoPreviewWrap.addEventListener('pointerdown', (e) => {
     if (e.target.closest('#video-play-btn')) return;
     const clip = clips[activeClipIdx];
     if (!clip) return;
-    const fmt = FORMATS[clip.formatIdx] || FORMATS[0];
-    const canPan = fmt.id === '9:16' || fmt.id === '4:5';
+    const crop = getClipCrop(clip);
     const startX = e.clientX;
     const startY = e.clientY;
-    const origPan = clip.panX || 0.0;
+    const origPanX = clip.panX || 0.0;
+    const origPanY = clip.panY || 0.0;
 
     const timer = setTimeout(() => {
       if (stagePointerState && !stagePointerState.moved) {
@@ -629,12 +758,15 @@
       pointerId: e.pointerId,
       startX,
       startY,
-      origPan,
-      canPan,
+      origPanX,
+      origPanY,
+      canPanX: crop.canPanX,
+      canPanY: crop.canPanY,
       moved: false,
       comparing: false,
       timer
     };
+    try { videoPreviewWrap.setPointerCapture(e.pointerId); } catch (_) {}
   });
 
   videoPreviewWrap.addEventListener('pointermove', (e) => {
@@ -650,18 +782,29 @@
         videoOriginalBadge.classList.add('is-hidden');
       }
     }
-    if (stagePointerState.moved && stagePointerState.canPan) {
+    if (stagePointerState.moved) {
       const clip = clips[activeClipIdx];
       if (!clip) return;
-      const w = Math.max(120, videoPreviewWrap.clientWidth || 320);
-      clip.panX = Math.max(-1.0, Math.min(1.0, stagePointerState.origPan - (dx / w) * 2.2));
-      renderCurrentVideoFrame();
+      const canvasRect = videoCanvas.getBoundingClientRect();
+      const w = Math.max(120, canvasRect.width || videoPreviewWrap.clientWidth || 320);
+      const h = Math.max(120, canvasRect.height || videoPreviewWrap.clientHeight || 320);
+      if (stagePointerState.canPanX) {
+        clip.panX = Math.max(-1.0, Math.min(1.0, stagePointerState.origPanX - (dx / w) * 2.2));
+      }
+      if (stagePointerState.canPanY) {
+        clip.panY = Math.max(-1.0, Math.min(1.0, stagePointerState.origPanY - (dy / h) * 2.2));
+      }
+      if (stagePointerState.canPanX || stagePointerState.canPanY) renderCurrentVideoFrame();
     }
   });
 
   function clearStagePointer(e) {
     if (!stagePointerState || (e && stagePointerState.pointerId !== e.pointerId)) return;
     clearTimeout(stagePointerState.timer);
+    if (e && typeof videoPreviewWrap.hasPointerCapture === 'function' &&
+        videoPreviewWrap.hasPointerCapture(e.pointerId)) {
+      try { videoPreviewWrap.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
     if (stagePointerState.comparing) {
       isComparing = false;
       videoOriginalBadge.classList.add('is-hidden');
@@ -706,12 +849,65 @@
     if (!clip) return;
     clip.formatIdx = (clip.formatIdx + 1) % FORMATS.length;
     const fmt = FORMATS[clip.formatIdx];
-    if (fmt.id === '16:9') clip.panX = 0.0;
+    if (fmt.id === '16:9') {
+      clip.panX = 0.0;
+      clip.panY = 0.0;
+    }
     updateVideoControlsUI();
     renderCurrentVideoFrame();
     if (fmt.id !== '16:9') {
-      shared().showToast(`${fmt.label}: arrastra ↔ sobre el vídeo para reencuadrar`);
+      shared().showToast(`${fmt.label}: arrastra sobre el vídeo para reencuadrar`);
     }
+  });
+
+  videoRotateBtn.addEventListener('click', () => {
+    const clip = clips[activeClipIdx];
+    if (!clip) return;
+    const steps = (((Math.round((clip.rotateDeg || 0) / 90) + 1) % 4) + 4) % 4;
+    clip.rotateDeg = steps * 90;
+    clip.panX = 0.0;
+    clip.panY = 0.0;
+    updateVideoControlsUI();
+    renderCurrentVideoFrame();
+    updateVideoPresetThumbnails();
+    shared().showToast(`Orientación del vídeo: ${clip.rotateDeg}°`);
+  });
+
+  function markTrimStart() {
+    const clip = clips[activeClipIdx];
+    if (!clip || !clip.duration) return;
+    const minSpan = Math.min(0.5, clip.duration * 0.25);
+    const t = Math.max(0, Math.min(clip.trimEnd - minSpan, videoEl.currentTime || 0));
+    clip.trimStart = t;
+    videoEl.currentTime = t;
+    updateTimelineUI();
+    renderCurrentVideoFrame();
+    shared().showToast(`Inicio del clip: ${formatTime(t)}`);
+  }
+
+  function markTrimEnd() {
+    const clip = clips[activeClipIdx];
+    if (!clip || !clip.duration) return;
+    const minSpan = Math.min(0.5, clip.duration * 0.25);
+    const t = Math.min(clip.duration, Math.max(clip.trimStart + minSpan, videoEl.currentTime || 0));
+    clip.trimEnd = t;
+    videoEl.currentTime = t;
+    updateTimelineUI();
+    renderCurrentVideoFrame();
+    shared().showToast(`Fin del clip: ${formatTime(t)}`);
+  }
+
+  videoTrimStartBtn.addEventListener('click', markTrimStart);
+  videoTrimEndBtn.addEventListener('click', markTrimEnd);
+  videoTrimResetBtn.addEventListener('click', () => {
+    const clip = clips[activeClipIdx];
+    if (!clip || !clip.duration) return;
+    clip.trimStart = 0;
+    clip.trimEnd = clip.duration;
+    videoEl.currentTime = 0;
+    updateTimelineUI();
+    renderCurrentVideoFrame();
+    shared().showToast('Recorte restablecido al vídeo completo');
   });
 
   videoSpeedBtn.addEventListener('click', () => {
@@ -792,7 +988,7 @@
     updateVideoControlsUI();
     shared().showToast(
       clip.videoQuality === 'master'
-        ? 'Master 4K Pro: hasta 4K · 60fps · 35 Mbps'
+        ? 'Master 4K: hasta 4K · 60fps · alta calidad'
         : 'Redes 1080p: ideal para Reels y Feed IG'
     );
   });
@@ -803,6 +999,36 @@
     clip.intensity = (parseInt(vidIntensitySlider.value, 10) || 0) / 100.0;
     updateVideoControlsUI();
     renderCurrentVideoFrame();
+  });
+
+  vidAngleSlider.addEventListener('input', () => {
+    const clip = clips[activeClipIdx];
+    if (!clip) return;
+    clip.angle = Math.max(-15, Math.min(15, parseInt(vidAngleSlider.value, 10) || 0));
+    updateVideoControlsUI();
+    renderCurrentVideoFrame();
+  });
+
+  vidZoomSlider.addEventListener('input', () => {
+    const clip = clips[activeClipIdx];
+    if (!clip) return;
+    clip.zoom = Math.max(1.0, Math.min(3.0, (parseInt(vidZoomSlider.value, 10) || 100) / 100.0));
+    updateVideoControlsUI();
+    renderCurrentVideoFrame();
+  });
+
+  vidResetTransformBtn.addEventListener('click', () => {
+    const clip = clips[activeClipIdx];
+    if (!clip) return;
+    clip.rotateDeg = 0;
+    clip.angle = 0.0;
+    clip.zoom = 1.0;
+    clip.panX = 0.0;
+    clip.panY = 0.0;
+    updateVideoControlsUI();
+    renderCurrentVideoFrame();
+    updateVideoPresetThumbnails();
+    shared().showToast('Giro, enderezado y zoom restablecidos');
   });
 
   videoExportBtn.addEventListener('click', async () => {
@@ -820,6 +1046,24 @@
 
     videoExportBtn.disabled = true;
     shared().setBusy(true, 'Exportando vídeo GPU 0%…', true);
+    shared().showToast('Exportación en tiempo real: mantén BlueDot abierto y la pantalla activa', 3800);
+
+    // Evita que la pantalla se apague y detenga la captura de frames.
+    // No se espera la petición: en algunos navegadores puede tardar y bloquearía
+    // el inicio de la exportación. Si llega tarde, se libera inmediatamente.
+    let screenWakeLock = null;
+    let exportFinished = false;
+    try {
+      if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+        navigator.wakeLock.request('screen').then((lock) => {
+          if (exportFinished) {
+            try { lock.release(); } catch (_) {}
+          } else {
+            screenWakeLock = lock;
+          }
+        }).catch(() => {});
+      }
+    } catch (_) {}
 
     try {
       const result = await window.BlueDotVideoExporter.exportTrimmedVideo({
@@ -832,10 +1076,21 @@
         format: fmt.id,
         speed: spd.val,
         videoQuality: clip.videoQuality || 'social',
+        transform: {
+          rotateDeg: clip.rotateDeg || 0,
+          angle: clip.angle || 0,
+          zoom: clip.zoom || 1.0,
+          panX: clip.panX || 0,
+          panY: clip.panY || 0
+        },
         renderState: {
           presetId: clip.presetId,
           camProfile: prof.id,
           panX: clip.panX,
+          panY: clip.panY,
+          zoom: clip.zoom,
+          rotateDeg: clip.rotateDeg,
+          angle: clip.angle,
           ibisEnabled: clip.ibisEnabled,
           intensity: clip.intensity,
           aiAutoEnabled: clip.aiAutoEnabled,
@@ -865,6 +1120,10 @@
       shared().setBusy(false);
       shared().showToast((err && err.message) || 'No se pudo exportar el vídeo');
     } finally {
+      exportFinished = true;
+      if (screenWakeLock && typeof screenWakeLock.release === 'function') {
+        try { await screenWakeLock.release(); } catch (_) {}
+      }
       videoExportBtn.disabled = false;
     }
   });
