@@ -329,7 +329,7 @@ def check_editor_ui() -> None:
     css = read("styles.css")
 
     brand = re.search(r'<header class="top-bar top-bar--brand">.*?</header>', html, re.S)
-    if brand and 'class="brand-wordmark"' in brand.group(0) and "BlueDot" in brand.group(0) and "EDITOR DE FOTO" in brand.group(0):
+    if brand and 'class="brand-wordmark"' in brand.group(0) and "BlueDot" in brand.group(0) and "EDIT · CREATE · SHARE" in brand.group(0):
         ok("editor header shows BlueDot wordmark")
     else:
         fail("editor header brand block")

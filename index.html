@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#758B7C">
+  <meta name="theme-color" content="#0A130F">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -24,14 +24,17 @@
 
   <!-- PANTALLA INICIAL -->
   <main id="welcome-screen" class="screen screen--welcome">
+    <div class="space-scene" aria-hidden="true">
+      <span class="space-orbit space-orbit--a"></span>
+      <span class="space-orbit space-orbit--b"></span>
+      <span class="space-streak"></span>
+    </div>
+
     <section class="welcome-center">
       <div class="brand-lockup">
-        <div class="brand-mark" aria-hidden="true">
-          <span class="brand-ring"></span>
-          <span class="brand-dot"></span>
-        </div>
-        <h1 class="brand-title">BlueDot<span class="brand-bluedot" aria-hidden="true"></span></h1>
-        <p class="brand-sub">FOTO · VÍDEO</p>
+        <span class="brand-dot" aria-hidden="true"></span>
+        <h1 class="brand-title">BlueDot</h1>
+        <p class="brand-sub">EDIT · CREATE · SHARE</p>
       </div>
 
       <div class="welcome-actions">
@@ -86,7 +89,7 @@
 
       <div class="evf-readout">
         <span class="brand-wordmark">BlueDot</span>
-        <span class="brand-tagline">EDITOR DE FOTO</span>
+        <span class="brand-tagline">EDIT · CREATE · SHARE</span>
       </div>
 
       <div class="top-actions">
