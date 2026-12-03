@@ -37,7 +37,8 @@
   const addVideosBtn       = document.getElementById('add-videos-btn');
   const videoPresetReadout = document.getElementById('video-preset-readout');
   const videoCounter       = document.getElementById('video-counter');
-  const videoOptDrawerBtn  = document.getElementById('video-opt-drawer-btn');
+  const videoAiModeBtn     = document.getElementById('video-ai-mode-btn');
+  const videoManualModeBtn = document.getElementById('video-manual-mode-btn');
   const videoProfileBtn    = document.getElementById('video-profile-btn');
   const videoFormatBtn     = document.getElementById('video-format-btn');
   const videoSpeedBtn      = document.getElementById('video-speed-btn');
@@ -217,6 +218,9 @@
       intensity: 1.0,
       aiAutoEnabled: false,
       aiProfile: null,
+      cloudAiIdeas: [],
+      cloudAiIdeaIndex: -1,
+      cloudAiLoading: false,
       subjectPop: sp.subjectPop || 0.0,
       skyDrama: sp.skyDrama || 0.0,
       foregroundAnchor: sp.foregroundAnchor || 0.0,
@@ -428,9 +432,12 @@
     if (clip.videoQuality === 'master') statusParts.push('4K60');
     videoStatusBadge.textContent = statusParts.join(' · ');
 
-    videoOptDrawerBtn.classList.toggle('is-active', optDrawerOpen);
     videoOptDrawer.classList.toggle('is-hidden', !optDrawerOpen);
-    videoOptDrawerBtn.setAttribute('aria-expanded', String(optDrawerOpen));
+    if (videoManualModeBtn) {
+      videoManualModeBtn.setAttribute('aria-expanded', String(optDrawerOpen));
+      videoEditorScreen.classList.toggle('is-manual-open', optDrawerOpen);
+      videoManualModeBtn.classList.toggle('is-active', optDrawerOpen);
+    }
 
     vidAutoBtn.classList.toggle('is-active', !!clip.aiAutoEnabled);
     vidPopBtn.classList.toggle('is-active', (clip.subjectPop || 0) > 0.05);
@@ -921,10 +928,84 @@
     shared().showToast(spd.val < 0.99 ? `Cámara lenta ${spd.label} (audio silenciado)` : 'Velocidad normal 1.0× (con audio)');
   });
 
-  videoOptDrawerBtn.addEventListener('click', () => {
+  if (videoManualModeBtn) videoManualModeBtn.addEventListener('click', () => {
     optDrawerOpen = !optDrawerOpen;
     updateVideoControlsUI();
   });
+
+  function boundedIdeaValue(idea, key, fallback) {
+    const value = Number(idea && idea[key]);
+    return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : fallback;
+  }
+
+  function ensureLocalVideoAI(clip) {
+    if (clip.aiAutoEnabled) return;
+    clip.aiAutoEnabled = true;
+    const eng = ensureVideoEngine();
+    if (!clip.aiProfile && eng && videoEl.readyState >= 2) clip.aiProfile = eng.analyzeVideoFrame(videoEl);
+  }
+
+  function applyVideoCloudIdea(clip, idea, index) {
+    if (!clip || !idea) return;
+    if (presetById[idea.presetId]) clip.presetId = idea.presetId;
+    clip.intensity = boundedIdeaValue(idea, 'intensity', clip.intensity || 1);
+    clip.subjectPop = boundedIdeaValue(idea, 'subjectPop', clip.subjectPop || 0);
+    clip.skyDrama = boundedIdeaValue(idea, 'skyDrama', clip.skyDrama || 0);
+    clip.ortonGlow = boundedIdeaValue(idea, 'ortonGlow', clip.ortonGlow || 0);
+    clip.fxHdr = boundedIdeaValue(idea, 'fxHdr', clip.fxHdr || 0);
+    clip.fxDream = boundedIdeaValue(idea, 'fxDream', clip.fxDream || 0);
+    clip.cloudAiIdeaIndex = index;
+    ensureLocalVideoAI(clip);
+    if (clips[activeClipIdx] === clip) {
+      updateVideoControlsUI();
+      renderCurrentVideoFrame();
+      updateVideoPresetThumbnails();
+    }
+    const suffix = clip.cloudAiIdeas.length > 1 ? ` · idea ${index + 1}/${clip.cloudAiIdeas.length}` : '';
+    shared().showToast(`✦ ${idea.title || 'Edición IA aplicada'}${suffix}`, 3600);
+  }
+
+  async function runVideoAIAssist() {
+    const clip = clips[activeClipIdx];
+    if (!clip || clip.cloudAiLoading) return;
+    ensureLocalVideoAI(clip);
+    optDrawerOpen = false;
+
+    if (clip.cloudAiIdeas.length) {
+      const next = (clip.cloudAiIdeaIndex + 1) % clip.cloudAiIdeas.length;
+      applyVideoCloudIdea(clip, clip.cloudAiIdeas[next], next);
+      return;
+    }
+
+    updateVideoControlsUI();
+    renderCurrentVideoFrame();
+    updateVideoPresetThumbnails();
+    if (!navigator.onLine) {
+      shared().showToast('IA rápida local aplicada. Con internet tendrás sugerencias artísticas extra.', 4200);
+      return;
+    }
+    if (!window.BlueDotCloudAI || typeof window.BlueDotCloudAI.analyzeVideo !== 'function') {
+      shared().showToast('IA rápida local aplicada.', 3000);
+      return;
+    }
+
+    clip.cloudAiLoading = true;
+    if (videoAiModeBtn) videoAiModeBtn.disabled = true;
+    shared().showToast('Analizando cuatro momentos del vídeo…', 2600);
+    try {
+      const result = await window.BlueDotCloudAI.analyzeVideo(clip.file);
+      clip.cloudAiIdeas = Array.isArray(result.ideas) ? result.ideas : [];
+      if (!clip.cloudAiIdeas.length) throw new Error('La IA no devolvió ideas para este vídeo.');
+      applyVideoCloudIdea(clip, clip.cloudAiIdeas[0], 0);
+    } catch (error) {
+      shared().showToast(`${error.message || 'IA online no disponible.'} Se mantiene la edición local.`, 4200);
+    } finally {
+      clip.cloudAiLoading = false;
+      if (videoAiModeBtn) videoAiModeBtn.disabled = false;
+    }
+  }
+
+  if (videoAiModeBtn) videoAiModeBtn.addEventListener('click', runVideoAIAssist);
 
   vidAutoBtn.addEventListener('click', () => {
     const clip = clips[activeClipIdx];

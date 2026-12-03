@@ -22,7 +22,10 @@
     'subjectPop', 'skyDrama', 'foregroundAnchor', 'ortonGlow', 'radialLight',
     'fxGlow', 'fxMotionBlur', 'fxMotionAngle', 'fxHdr', 'fxFilm',
     'fxGrain', 'fxDream', 'fxGaussian', 'fxDoubleExp',
-    'sharpStrength', 'deblurStrength', 'denoise'
+    'sharpStrength', 'deblurStrength', 'denoise',
+    'exposure', 'contrast', 'shadowLift', 'highlightRecover',
+    'warmth', 'tint', 'satWarm', 'satCool',
+    'toneBlack', 'toneWhite', 'toneGamma', 'flipH'
   ];
 
   let nextLayerSeq = 1;
@@ -52,7 +55,19 @@
       fxDoubleExp: 0.0,
       sharpStrength: 0.0,
       deblurStrength: 0.0,
-      denoise: 0.0
+      denoise: 0.0,
+      exposure: 0.0,
+      contrast: 1.0,
+      shadowLift: 0.0,
+      highlightRecover: 0.0,
+      warmth: 0.0,
+      tint: 0.0,
+      satWarm: 1.0,
+      satCool: 1.0,
+      toneBlack: 0.0,
+      toneWhite: 1.0,
+      toneGamma: 1.0,
+      flipH: false
     };
   }
 
@@ -81,7 +96,19 @@
       fxDoubleExp: 0.0,
       sharpStrength: 0.0,
       deblurStrength: 0.0,
-      denoise: 0.0
+      denoise: 0.0,
+      exposure: 0.0,
+      contrast: 1.0,
+      shadowLift: 0.0,
+      highlightRecover: 0.0,
+      warmth: 0.0,
+      tint: 0.0,
+      satWarm: 1.0,
+      satCool: 1.0,
+      toneBlack: 0.0,
+      toneWhite: 1.0,
+      toneGamma: 1.0,
+      flipH: false
     };
   }
 
@@ -344,7 +371,19 @@
           fxDoubleExp: layer.fxDoubleExp || 0.0,
           sharpStrength: layer.sharpStrength || 0.0,
           deblurStrength: layer.deblurStrength || 0.0,
-          denoise: layer.denoise || 0.0
+          denoise: layer.denoise || 0.0,
+          exposure: typeof layer.exposure === 'number' ? layer.exposure : 0.0,
+          contrast: typeof layer.contrast === 'number' ? layer.contrast : 1.0,
+          shadowLift: typeof layer.shadowLift === 'number' ? layer.shadowLift : 0.0,
+          highlightRecover: typeof layer.highlightRecover === 'number' ? layer.highlightRecover : 0.0,
+          warmth: typeof layer.warmth === 'number' ? layer.warmth : 0.0,
+          tint: typeof layer.tint === 'number' ? layer.tint : 0.0,
+          satWarm: typeof layer.satWarm === 'number' ? layer.satWarm : 1.0,
+          satCool: typeof layer.satCool === 'number' ? layer.satCool : 1.0,
+          toneBlack: typeof layer.toneBlack === 'number' ? layer.toneBlack : 0.0,
+          toneWhite: typeof layer.toneWhite === 'number' ? layer.toneWhite : 1.0,
+          toneGamma: typeof layer.toneGamma === 'number' ? layer.toneGamma : 1.0,
+          flipH: false
         });
         engine.renderPreview(layer.presetId || 'classic-chrome', typeof layer.intensity === 'number' ? layer.intensity : 1.0, false, layerOpts);
         sCtx.drawImage(previewCanvas, 0, 0, w, h);
@@ -371,6 +410,19 @@
       mCtx.fillRect(0, 0, w, h);
       mCtx.restore();
       compCtx.drawImage(ms, 0, 0);
+    }
+
+    if (photo.flipH) {
+      const flipped = getScratch(w, h);
+      const fCtx = flipped.getContext('2d');
+      fCtx.clearRect(0, 0, w, h);
+      fCtx.save();
+      fCtx.translate(w, 0);
+      fCtx.scale(-1, 1);
+      fCtx.drawImage(compositeCanvas, 0, 0);
+      fCtx.restore();
+      compCtx.clearRect(0, 0, w, h);
+      compCtx.drawImage(flipped, 0, 0);
     }
 
     compositeCanvas.classList.remove('is-hidden');
@@ -473,7 +525,19 @@
             fxDoubleExp: layer.fxDoubleExp || 0.0,
             sharpStrength: layer.sharpStrength || 0.0,
             deblurStrength: layer.deblurStrength || 0.0,
-            denoise: layer.denoise || 0.0
+            denoise: layer.denoise || 0.0,
+            exposure: typeof layer.exposure === 'number' ? layer.exposure : 0.0,
+            contrast: typeof layer.contrast === 'number' ? layer.contrast : 1.0,
+            shadowLift: typeof layer.shadowLift === 'number' ? layer.shadowLift : 0.0,
+            highlightRecover: typeof layer.highlightRecover === 'number' ? layer.highlightRecover : 0.0,
+            warmth: typeof layer.warmth === 'number' ? layer.warmth : 0.0,
+            tint: typeof layer.tint === 'number' ? layer.tint : 0.0,
+            satWarm: typeof layer.satWarm === 'number' ? layer.satWarm : 1.0,
+            satCool: typeof layer.satCool === 'number' ? layer.satCool : 1.0,
+            toneBlack: typeof layer.toneBlack === 'number' ? layer.toneBlack : 0.0,
+            toneWhite: typeof layer.toneWhite === 'number' ? layer.toneWhite : 1.0,
+            toneGamma: typeof layer.toneGamma === 'number' ? layer.toneGamma : 1.0,
+            flipH: false
           });
           const layerCanvas = await engine.exportFullResolution(
             baseSourceImg,
@@ -493,6 +557,20 @@
         mCtx.globalAlpha = typeof layer.opacity === 'number' ? layer.opacity : 1.0;
         mCtx.drawImage(scratch, 0, 0);
         mCtx.restore();
+      }
+
+      if (photo.flipH) {
+        const flipped = document.createElement('canvas');
+        flipped.width = outW;
+        flipped.height = outH;
+        const fCtx = flipped.getContext('2d');
+        fCtx.translate(outW, 0);
+        fCtx.scale(-1, 1);
+        fCtx.drawImage(mCtx.canvas, 0, 0);
+        mCtx.clearRect(0, 0, outW, outH);
+        mCtx.drawImage(flipped, 0, 0);
+        flipped.width = 0;
+        flipped.height = 0;
       }
 
       scratch.width = 0;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bluedot-v22';
+const CACHE_NAME = 'bluedot-v59';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './webgl_engine.js',
   './inpaint_engine.js',
   './layer_compositor.js',
+  './bluedot_ai.js',
   './app.js',
   './video_webgl.js',
   './video_exporter.js',

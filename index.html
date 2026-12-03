@@ -24,14 +24,34 @@
 
   <!-- PANTALLA INICIAL -->
   <main id="welcome-screen" class="screen screen--welcome">
-    <div class="space-scene" aria-hidden="true">
-      <span class="space-orbit space-orbit--a"></span>
-      <span class="space-orbit space-orbit--b"></span>
-      <span class="space-streak"></span>
-    </div>
+    <div class="space-scene" aria-hidden="true"></div>
 
     <section class="welcome-center">
       <div class="brand-lockup">
+        <svg class="brand-orbits" viewBox="-140 -50 280 100" aria-hidden="true">
+          <defs>
+            <linearGradient id="brand-comet-tail" gradientUnits="userSpaceOnUse" x1="70" y1="-21" x2="-78" y2="-58">
+              <stop offset="0" stop-color="rgba(255, 214, 160, 0.9)"></stop>
+              <stop offset="0.4" stop-color="rgba(247, 162, 99, 0.45)"></stop>
+              <stop offset="1" stop-color="rgba(247, 162, 99, 0)"></stop>
+            </linearGradient>
+            <radialGradient id="brand-comet-head">
+              <stop offset="0" stop-color="#FFFDF5"></stop>
+              <stop offset="0.35" stop-color="#FFE9C4"></stop>
+              <stop offset="0.7" stop-color="rgba(255, 195, 133, 0.85)"></stop>
+              <stop offset="1" stop-color="rgba(255, 195, 133, 0)"></stop>
+            </radialGradient>
+          </defs>
+          <g class="brand-orbit-rings" transform="rotate(-17)">
+            <ellipse class="brand-orbit-ring" cx="0" cy="0" rx="70" ry="24"></ellipse>
+            <ellipse class="brand-orbit-ring brand-orbit-ring--mid" cx="0" cy="0" rx="104" ry="36"></ellipse>
+            <ellipse class="brand-orbit-ring brand-orbit-ring--outer" cx="0" cy="0" rx="140" ry="48"></ellipse>
+          </g>
+          <g class="brand-comet">
+            <path class="brand-comet-tail" fill="url(#brand-comet-tail)" d="M -78.02 -57.92 L 69.87 -20.47 L 70.13 -21.53 L -77.98 -58.08 Z"></path>
+            <circle class="brand-comet-head" cx="70" cy="-21" r="1.6" fill="url(#brand-comet-head)"></circle>
+          </g>
+        </svg>
         <span class="brand-dot" aria-hidden="true"></span>
         <h1 class="brand-title">BlueDot</h1>
         <p class="brand-sub">EDIT · CREATE · SHARE</p>
@@ -62,7 +82,7 @@
             <path d="M12 11v4"></path>
             <path d="M9.5 13.5L12 16l2.5-2.5"></path>
           </svg>
-          <span id="ftp-watch-label">Carpeta automática</span>
+          <span id="ftp-watch-label">Recibir de la cámara (FTP)</span>
           <span id="ftp-watch-dot" class="ftp-watch-dot is-hidden" aria-hidden="true"></span>
         </button>
       </div>
@@ -140,6 +160,34 @@
         <div id="original-badge" class="original-badge is-hidden">ANTES · ORIGINAL</div>
         <div id="compare-hint" class="compare-hint is-hidden">Mantén pulsado para ver original · Pellizca para zoom</div>
 
+        <!-- Historial: deshacer una edición / volver al principio -->
+        <button id="undo-edit-btn" class="stage-arrow stage-arrow--left" type="button" aria-label="Deshacer la última edición">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 14L4 9l5-5"></path>
+            <path d="M4 9h10a6 6 0 0 1 0 12h-3"></path>
+          </svg>
+        </button>
+        <button id="redo-edit-btn" class="stage-arrow stage-arrow--right" type="button" aria-label="Rehacer la edición deshecha">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 14l5-5-5-5"></path>
+            <path d="M20 9H10a6 6 0 0 0 0 12h3"></path>
+          </svg>
+        </button>
+
+        <!-- Panel de ideas IA al entrar (modo IA) -->
+        <div id="ai-ideas-panel" class="ai-ideas-panel is-hidden" role="dialog" aria-label="Ideas de IA para esta foto">
+          <div class="ai-ideas-head">
+            <span class="ai-ideas-title">✦ Ideas IA para tu foto</span>
+            <button id="ai-ideas-close" class="drawer-close" type="button" aria-label="Cerrar ideas">✕</button>
+          </div>
+          <div id="ai-ideas-list" class="ai-ideas-list"></div>
+          <div class="ai-ideas-actions">
+            <button id="ai-ideas-manual-btn" class="pill-btn ratio-btn" type="button">Ajustes IA %</button>
+            <button id="ai-ideas-share-btn" class="btn-primary ai-ideas-share" type="button">Compartir ↗</button>
+          </div>
+          <p class="ai-ideas-foot">Un click aplica los ajustes · después toca la foto para editar a mano</p>
+        </div>
+
         <!-- Sugerencia creativa de la IA Pro -->
         <div id="ai-suggestion-bar" class="ai-suggestion-bar is-hidden">
           <span id="ai-sug-text" class="ai-sug-text">✦ Receta IA</span>
@@ -157,40 +205,22 @@
       <div id="thumb-strip" class="thumb-strip"></div>
     </section>
 
-    <!-- Panel colapsable de Encuadre: Orig / 4:5 V / 5:4 H + Zoom + Enderezar -->
+    <!-- Panel colapsable de Encuadre: Orig / 4:5 V / 5:4 H / 9:16 + Zoom + Enderezar -->
     <section id="crop-drawer" class="tool-drawer is-hidden" aria-label="Encuadre, zoom y enderezar">
+      <div class="drawer-head"><span class="drawer-head-title">Encuadre</span><button class="drawer-close" type="button" aria-label="Cerrar panel">✕</button></div>
       <div class="drawer-row drawer-row--ratios">
         <div class="ratio-group">
           <button id="ratio-orig-btn" class="pill-btn ratio-btn is-active" type="button">Orig</button>
           <button id="ratio-45-btn" class="pill-btn ratio-btn" type="button">4:5 V</button>
           <button id="ratio-54-btn" class="pill-btn ratio-btn" type="button">5:4 H</button>
+          <button id="ratio-916-btn" class="pill-btn ratio-btn" type="button">9:16 Historia</button>
         </div>
         <button id="crop-reset-btn" class="pill-btn pill-btn--ghost" type="button">Reset</button>
       </div>
-      <div class="drawer-row drawer-row--ratios">
-        <span class="blend-label">Exportar:</span>
-        <div class="ratio-group">
-          <button id="export-social-btn" class="pill-btn ratio-btn is-active" type="button">Redes HD</button>
-          <button id="export-orig-btn" class="pill-btn ratio-btn" type="button">Full 42MP</button>
-          <button id="export-png-btn" class="pill-btn ratio-btn" type="button">Master PNG</button>
-        </div>
-      </div>
       <div class="drawer-row drawer-row--tools">
         <div class="ratio-group">
-          <button id="frame-toggle-btn" class="pill-btn ratio-btn" type="button">Marco EXIF</button>
-          <button id="stamp-toggle-btn" class="pill-btn ratio-btn is-active" type="button">Sello BlueDot</button>
+          <button id="flip-h-btn" class="pill-btn ratio-btn" type="button">Espejo ↔</button>
         </div>
-        <div class="ratio-group">
-          <button id="stamp-logo-btn" class="pill-btn pill-btn--ghost" type="button">Logo PNG</button>
-          <button id="stamp-logo-reset-btn" class="pill-btn pill-btn--ghost is-hidden" type="button" aria-label="Restaurar logo BlueDot">✕ Logo</button>
-        </div>
-      </div>
-      <div id="frame-options-row" class="drawer-row drawer-row--tools is-hidden">
-        <div class="ratio-group">
-          <button id="frame-ivory-btn" class="pill-btn ratio-btn is-active" type="button">Marfil #F4F1EA</button>
-          <button id="frame-graphite-btn" class="pill-btn ratio-btn" type="button">Grafito #1B1D1E</button>
-        </div>
-        <input id="frame-title-input" class="editorial-input" type="text" maxlength="42" placeholder="Título corto opcional…" aria-label="Título corto opcional para el marco">
       </div>
       <div class="drawer-sliders">
         <label class="slider-item">
@@ -202,16 +232,47 @@
           <input id="angle-slider" class="bluedot-slider" type="range" min="-15" max="15" step="0.1" value="0">
         </label>
       </div>
+      <div class="drawer-divider">Exportar</div>
+      <div class="drawer-row drawer-row--ratios">
+        <div class="ratio-group">
+          <button id="export-social-btn" class="pill-btn ratio-btn is-active" type="button">Redes HD</button>
+          <button id="export-orig-btn" class="pill-btn ratio-btn" type="button">Full 42MP</button>
+          <button id="export-png-btn" class="pill-btn ratio-btn" type="button">Master PNG</button>
+        </div>
+      </div>
+      <div class="drawer-divider">Marca</div>
+      <div class="drawer-row drawer-row--tools">
+        <div class="ratio-group">
+          <button id="stamp-toggle-btn" class="pill-btn ratio-btn is-active" type="button">Sello BlueDot</button>
+        </div>
+        <div class="ratio-group">
+          <button id="stamp-logo-btn" class="pill-btn pill-btn--ghost" type="button">Logo PNG</button>
+          <button id="stamp-logo-reset-btn" class="pill-btn pill-btn--ghost is-hidden" type="button" aria-label="Restaurar logo BlueDot">✕ Logo</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel colapsable del Marco EXIF (aparte de Encuadre) -->
+    <section id="frame-drawer" class="tool-drawer is-hidden" aria-label="Marco EXIF: activar, color y título">
+      <div class="drawer-head"><span class="drawer-head-title">Marco</span><button class="drawer-close" type="button" aria-label="Cerrar panel">✕</button></div>
+      <div class="drawer-row drawer-row--tools">
+        <div class="ratio-group">
+          <button id="frame-toggle-btn" class="pill-btn ratio-btn" type="button">Marco EXIF</button>
+        </div>
+      </div>
+      <div id="frame-options-row" class="drawer-row drawer-row--tools is-hidden">
+        <div class="ratio-group">
+          <button id="frame-ivory-btn" class="pill-btn ratio-btn is-active" type="button">Marfil #F4F1EA</button>
+          <button id="frame-graphite-btn" class="pill-btn ratio-btn" type="button">Negro #0B0C0D</button>
+        </div>
+        <input id="frame-title-input" class="editorial-input" type="text" maxlength="42" placeholder="Título corto opcional…" aria-label="Título corto opcional para el marco">
+      </div>
+      <p class="drawer-hint">El marco acompaña la exportación con los datos EXIF de la foto.</p>
     </section>
 
     <!-- Panel colapsable de Mezcla y Opacidad Manual -->
-    <section id="blend-drawer" class="tool-drawer is-hidden" aria-label="Opacidad y mezcla de filtros">
-      <div class="drawer-sliders">
-        <label class="slider-item">
-          <span class="slider-meta"><span id="primary-name-val">Classic Chrome</span><span id="opacity-val" class="slider-val">100%</span></span>
-          <input id="opacity-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="100">
-        </label>
-      </div>
+    <section id="blend-drawer" class="tool-drawer is-hidden" aria-label="Mezcla de un segundo estilo">
+      <div class="drawer-head"><span class="drawer-head-title">Mezcla</span><button class="drawer-close" type="button" aria-label="Cerrar panel">✕</button></div>
       <div class="blend-row">
         <span class="blend-label">Combinar:</span>
         <div id="blend-strip" class="blend-strip"></div>
@@ -226,6 +287,7 @@
 
     <!-- Panel colapsable de Súper-Nitidez, Anti-Movimiento y Antiruido -->
     <section id="sharp-drawer" class="tool-drawer is-hidden" aria-label="Súper-nitidez, anti-movimiento y antiruido">
+      <div class="drawer-head"><span class="drawer-head-title">Nitidez</span><button class="drawer-close" type="button" aria-label="Cerrar panel">✕</button></div>
       <div class="drawer-row">
         <span id="diag-readout" class="diag-readout">Nitidez: — · Ruido: —</span>
       </div>
@@ -259,6 +321,7 @@
 
     <!-- Panel colapsable de IA (IA Auto + Luz/Dark + Máscaras Espaciales 3D/Cielo/Orton) -->
     <section id="ai-drawer" class="tool-drawer is-hidden" aria-label="Modo IA combinable, fuerza, color y máscaras espaciales">
+      <div class="drawer-head"><span class="drawer-head-title">Edición IA</span><button class="drawer-close" type="button" aria-label="Cerrar panel">✕</button></div>
       <div class="drawer-row drawer-row--tools">
         <div class="ratio-group">
           <button id="ai-auto-btn" class="pill-btn pill-btn--accent" type="button">✦ IA Auto</button>
@@ -296,10 +359,195 @@
           <input id="orton-glow-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
         </label>
       </div>
+
+      <div class="drawer-divider">Exposición manual</div>
+      <div class="drawer-sliders drawer-sliders--compact">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Exposición</span><span id="exposure-val" class="slider-val">0.0 EV</span></span>
+          <input id="exposure-slider" class="bluedot-slider" type="range" min="-200" max="200" step="5" value="0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Contraste</span><span id="contrast-val" class="slider-val">100%</span></span>
+          <input id="contrast-slider" class="bluedot-slider" type="range" min="60" max="150" step="1" value="100">
+        </label>
+      </div>
+      <div class="drawer-sliders drawer-sliders--compact">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Sombras</span><span id="shadow-lift-val" class="slider-val">0%</span></span>
+          <input id="shadow-lift-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Altas luces</span><span id="highlight-recover-val" class="slider-val">0%</span></span>
+          <input id="highlight-recover-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
+        </label>
+      </div>
+
+      <div class="drawer-divider">Balance de blancos</div>
+      <div class="drawer-sliders drawer-sliders--compact">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Temperatura</span><span id="warmth-val" class="slider-val">0</span></span>
+          <input id="warmth-slider" class="bluedot-slider" type="range" min="-100" max="100" step="1" value="0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Tinte</span><span id="tint-val" class="slider-val">0</span></span>
+          <input id="tint-slider" class="bluedot-slider" type="range" min="-100" max="100" step="1" value="0">
+        </label>
+      </div>
+
+      <div class="drawer-divider">Color selectivo</div>
+      <div class="drawer-sliders drawer-sliders--compact">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Amarillos (cálidos)</span><span id="sat-warm-val" class="slider-val">100%</span></span>
+          <input id="sat-warm-slider" class="bluedot-slider" type="range" min="0" max="180" step="1" value="100">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Azules (fríos)</span><span id="sat-cool-val" class="slider-val">100%</span></span>
+          <input id="sat-cool-slider" class="bluedot-slider" type="range" min="0" max="180" step="1" value="100">
+        </label>
+      </div>
+
+      <div class="drawer-divider">Curvas</div>
+      <div class="drawer-sliders drawer-sliders--compact">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Negros</span><span id="tone-black-val" class="slider-val">0.00</span></span>
+          <input id="tone-black-slider" class="bluedot-slider" type="range" min="0" max="30" step="1" value="0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Blancos</span><span id="tone-white-val" class="slider-val">1.00</span></span>
+          <input id="tone-white-slider" class="bluedot-slider" type="range" min="70" max="100" step="1" value="100">
+        </label>
+      </div>
+      <div class="drawer-sliders drawer-sliders--compact">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Gamma</span><span id="tone-gamma-val" class="slider-val">1.00</span></span>
+          <input id="tone-gamma-slider" class="bluedot-slider" type="range" min="50" max="180" step="1" value="100">
+        </label>
+      </div>
     </section>
 
-    <!-- Panel colapsable de Fusión de 2 Imágenes (Movimiento + Sujeto Nítido) -->
-    <section id="fusion-drawer" class="tool-drawer is-hidden" aria-label="Fusión de dos imágenes">
+    <!-- Panel colapsable de Estilo principal y su fuerza -->
+    <section id="style-drawer" class="tool-drawer is-hidden" aria-label="Estilo principal y su fuerza">
+      <div class="drawer-head"><span class="drawer-head-title">Estilos</span><button class="drawer-close" type="button" aria-label="Cerrar panel">✕</button></div>
+      <div class="strip-head">
+        <span class="strip-head-kicker">Estilo</span>
+        <span id="preset-readout" class="readout-film">CLASSIC CHROME</span>
+        <span id="photo-counter" class="readout-counter is-hidden">1 / 1</span>
+      </div>
+      <div id="film-strip" class="film-strip"></div>
+      <div class="drawer-sliders">
+        <label class="slider-item">
+          <span class="slider-meta"><span id="primary-name-val">Classic Chrome</span><span id="opacity-val" class="slider-val">100%</span></span>
+          <input id="opacity-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="100">
+        </label>
+      </div>
+      <div class="drawer-row drawer-row--tools">
+        <div class="ratio-group">
+          <button id="style-none-btn" class="pill-btn ratio-btn" type="button">Ninguno</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel colapsable de Modos y Efectos Creativos + Eliminar Cosas -->
+    <section id="fx-drawer" class="tool-drawer is-hidden" aria-label="Modos, efectos creativos y eliminar objetos">
+      <div class="drawer-head"><span class="drawer-head-title">Efectos</span><button class="drawer-close" type="button" aria-label="Cerrar panel">✕</button></div>
+      <div id="fx-mode-strip" class="fx-mode-strip">
+        <button id="fx-ai-btn" class="pill-btn pill-btn--accent" type="button">✦ IA Idea</button>
+        <button class="pill-btn ratio-btn fx-chip is-active" data-fx="glow" type="button">Glow</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="motionBlur" type="button">Motion Blur</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="hdr" type="button">HDR</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="film" type="button">Film</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="grain" type="button">Grain</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="dream" type="button">Dreaming</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="orton" type="button">Orton</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="gaussian" type="button">Gaussian</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="doubleExp" type="button">Double Exp</button>
+        <button class="pill-btn ratio-btn fx-chip" data-fx="erase" type="button">🧹 Eliminar</button>
+      </div>
+
+      <div id="fx-slider-panel">
+        <div class="drawer-divider">Cantidad</div>
+        <div class="drawer-sliders">
+          <label class="slider-item">
+            <span class="slider-meta"><span id="fx-amount-label">Glow (Pro-Mist)</span><span id="fx-amount-val" class="slider-val">0%</span></span>
+            <input id="fx-amount-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
+          </label>
+          <button id="fx-reset-btn" class="pill-btn pill-btn--ghost" type="button">Reset FX</button>
+        </div>
+        <div id="fx-extra-row" class="drawer-row drawer-row--tools is-hidden">
+          <label id="fx-angle-wrap" class="slider-item is-hidden">
+            <span class="slider-meta"><span>Ángulo Motion</span><span id="fx-angle-val" class="slider-val">0°</span></span>
+            <input id="fx-angle-slider" class="bluedot-slider" type="range" min="0" max="180" step="1" value="0">
+          </label>
+          <button id="fx-double-fusion-btn" class="pill-btn pill-btn--accent is-hidden" type="button">+ 2ª foto (Doble Exp)</button>
+        </div>
+      </div>
+
+      <div id="fx-erase-panel" class="is-hidden">
+        <div class="drawer-divider">Eliminar cosas</div>
+        <div class="drawer-row drawer-row--tools">
+          <div class="ratio-group">
+            <button id="erase-paint-btn" class="pill-btn ratio-btn is-active" type="button">🧹 Pintar</button>
+            <button id="erase-undo-btn" class="pill-btn ratio-btn" type="button">↶ Deshacer</button>
+            <button id="erase-clear-btn" class="pill-btn pill-btn--ghost" type="button">Restaurar</button>
+          </div>
+          <span id="erase-count-badge" class="slider-val">0 borrados</span>
+        </div>
+        <div class="drawer-sliders">
+          <label class="slider-item">
+            <span class="slider-meta"><span>Tamaño pincel borrar</span><span id="erase-size-val" class="slider-val">35</span></span>
+            <input id="erase-size-slider" class="bluedot-slider" type="range" min="12" max="80" step="1" value="35">
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel colapsable de Edición por Capas (Ajuste / Imagen / Máscara / Modo Fusión) -->
+    <section id="layers-drawer" class="tool-drawer is-hidden" aria-label="Edición por capas">
+      <div class="drawer-head"><span class="drawer-head-title">Capas</span><button class="drawer-close" type="button" aria-label="Cerrar panel">✕</button></div>
+      <div class="drawer-row drawer-row--tools">
+        <div class="ratio-group">
+          <button id="layer-add-adj-btn" class="pill-btn pill-btn--accent" type="button">+ Ajuste</button>
+          <button id="layer-add-img-btn" class="pill-btn ratio-btn" type="button">+ Foto</button>
+          <button id="layer-add-paint-btn" class="pill-btn ratio-btn" type="button">+ Pintura</button>
+          <button id="layer-dup-btn" class="pill-btn ratio-btn" type="button">Duplicar</button>
+        </div>
+        <div class="ratio-group">
+          <button id="layer-up-btn" class="pill-btn ratio-btn" type="button" aria-label="Subir capa">↑</button>
+          <button id="layer-down-btn" class="pill-btn ratio-btn" type="button" aria-label="Bajar capa">↓</button>
+          <button id="layer-del-btn" class="pill-btn pill-btn--ghost" type="button">Eliminar</button>
+        </div>
+      </div>
+      <div id="layers-list" class="layers-list"></div>
+      <div class="drawer-row drawer-row--tools">
+        <div class="ratio-group">
+          <button id="layer-blend-btn" class="pill-btn ratio-btn" type="button">Fusión: Normal</button>
+          <button id="layer-mask-paint-btn" class="pill-btn ratio-btn" type="button">🖌 Máscara</button>
+          <button id="layer-mask-clear-btn" class="pill-btn pill-btn--ghost" type="button">Limpiar Máscara</button>
+        </div>
+      </div>
+      <div id="paint-divider" class="drawer-divider is-hidden">Pintura</div>
+      <div id="paint-controls-row" class="drawer-row drawer-row--tools is-hidden" aria-label="Pintar con el dedo">
+        <div class="ratio-group">
+          <button id="paint-brush-btn" class="pill-btn ratio-btn" type="button">🖌 Pintar</button>
+          <input id="paint-color-input" class="paint-color-input" type="color" value="#F7A263" aria-label="Color de brocha">
+          <button id="paint-undo-btn" class="pill-btn ratio-btn" type="button">↩ Deshacer</button>
+          <button id="paint-clear-btn" class="pill-btn pill-btn--ghost" type="button">Limpiar</button>
+        </div>
+      </div>
+      <div id="paint-size-row" class="drawer-sliders is-hidden">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Tamaño brocha</span><span id="paint-size-val" class="slider-val">14</span></span>
+          <input id="paint-size-slider" class="bluedot-slider" type="range" min="2" max="60" step="1" value="14">
+        </label>
+      </div>
+      <div class="drawer-sliders">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Opacidad de capa</span><span id="layer-opacity-val" class="slider-val">100%</span></span>
+          <input id="layer-opacity-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="100">
+        </label>
+      </div>
+
+      <div class="drawer-divider">Fusión de dos fotos</div>
       <div class="blend-row">
         <button id="fusion-add-btn" class="pill-btn pill-btn--accent" type="button">+ 2ª foto</button>
         <div id="fusion-source-strip" class="blend-strip"></div>
@@ -321,89 +569,9 @@
       </div>
     </section>
 
-    <!-- Panel colapsable de Modos y Efectos Creativos + Eliminar Cosas -->
-    <section id="fx-drawer" class="tool-drawer is-hidden" aria-label="Modos, efectos creativos y eliminar objetos">
-      <div id="fx-mode-strip" class="fx-mode-strip">
-        <button id="fx-ai-btn" class="pill-btn pill-btn--accent" type="button">✦ IA Idea</button>
-        <button class="pill-btn ratio-btn fx-chip is-active" data-fx="glow" type="button">Glow</button>
-        <button class="pill-btn ratio-btn fx-chip" data-fx="motionBlur" type="button">Motion Blur</button>
-        <button class="pill-btn ratio-btn fx-chip" data-fx="hdr" type="button">HDR</button>
-        <button class="pill-btn ratio-btn fx-chip" data-fx="film" type="button">Film</button>
-        <button class="pill-btn ratio-btn fx-chip" data-fx="grain" type="button">Grain</button>
-        <button class="pill-btn ratio-btn fx-chip" data-fx="dream" type="button">Dreaming</button>
-        <button class="pill-btn ratio-btn fx-chip" data-fx="orton" type="button">Orton</button>
-        <button class="pill-btn ratio-btn fx-chip" data-fx="gaussian" type="button">Gaussian</button>
-        <button class="pill-btn ratio-btn fx-chip" data-fx="doubleExp" type="button">Double Exp</button>
-        <button class="pill-btn ratio-btn fx-chip" data-fx="erase" type="button">🧹 Eliminar</button>
-      </div>
-
-      <div id="fx-slider-panel">
-        <div class="drawer-sliders">
-          <label class="slider-item">
-            <span class="slider-meta"><span id="fx-amount-label">Glow (Pro-Mist)</span><span id="fx-amount-val" class="slider-val">0%</span></span>
-            <input id="fx-amount-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
-          </label>
-          <button id="fx-reset-btn" class="pill-btn pill-btn--ghost" type="button">Reset FX</button>
-        </div>
-        <div id="fx-extra-row" class="drawer-row drawer-row--tools is-hidden">
-          <label id="fx-angle-wrap" class="slider-item is-hidden">
-            <span class="slider-meta"><span>Ángulo Motion</span><span id="fx-angle-val" class="slider-val">0°</span></span>
-            <input id="fx-angle-slider" class="bluedot-slider" type="range" min="0" max="180" step="1" value="0">
-          </label>
-          <button id="fx-double-fusion-btn" class="pill-btn pill-btn--accent is-hidden" type="button">+ 2ª foto (Doble Exp)</button>
-        </div>
-      </div>
-
-      <div id="fx-erase-panel" class="is-hidden">
-        <div class="drawer-row drawer-row--tools">
-          <div class="ratio-group">
-            <button id="erase-paint-btn" class="pill-btn ratio-btn is-active" type="button">🧹 Pintar</button>
-            <button id="erase-undo-btn" class="pill-btn ratio-btn" type="button">↶ Deshacer</button>
-            <button id="erase-clear-btn" class="pill-btn pill-btn--ghost" type="button">Restaurar</button>
-          </div>
-          <span id="erase-count-badge" class="slider-val">0 borrados</span>
-        </div>
-        <div class="drawer-sliders">
-          <label class="slider-item">
-            <span class="slider-meta"><span>Tamaño pincel borrar</span><span id="erase-size-val" class="slider-val">35</span></span>
-            <input id="erase-size-slider" class="bluedot-slider" type="range" min="12" max="80" step="1" value="35">
-          </label>
-        </div>
-      </div>
-    </section>
-
-    <!-- Panel colapsable de Edición por Capas (Ajuste / Imagen / Máscara / Modo Fusión) -->
-    <section id="layers-drawer" class="tool-drawer is-hidden" aria-label="Edición por capas">
-      <div class="drawer-row drawer-row--tools">
-        <div class="ratio-group">
-          <button id="layer-add-adj-btn" class="pill-btn pill-btn--accent" type="button">+ Ajuste</button>
-          <button id="layer-add-img-btn" class="pill-btn ratio-btn" type="button">+ Foto</button>
-          <button id="layer-dup-btn" class="pill-btn ratio-btn" type="button">Duplicar</button>
-        </div>
-        <div class="ratio-group">
-          <button id="layer-up-btn" class="pill-btn ratio-btn" type="button" aria-label="Subir capa">↑</button>
-          <button id="layer-down-btn" class="pill-btn ratio-btn" type="button" aria-label="Bajar capa">↓</button>
-          <button id="layer-del-btn" class="pill-btn pill-btn--ghost" type="button">Eliminar</button>
-        </div>
-      </div>
-      <div id="layers-list" class="layers-list"></div>
-      <div class="drawer-row drawer-row--tools">
-        <div class="ratio-group">
-          <button id="layer-blend-btn" class="pill-btn ratio-btn" type="button">Fusión: Normal</button>
-          <button id="layer-mask-paint-btn" class="pill-btn ratio-btn" type="button">🖌 Máscara</button>
-          <button id="layer-mask-clear-btn" class="pill-btn pill-btn--ghost" type="button">Limpiar Máscara</button>
-        </div>
-      </div>
-      <div class="drawer-sliders">
-        <label class="slider-item">
-          <span class="slider-meta"><span>Opacidad de capa</span><span id="layer-opacity-val" class="slider-val">100%</span></span>
-          <input id="layer-opacity-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="100">
-        </label>
-      </div>
-    </section>
-
     <!-- Panel colapsable opcional de Generador de Caption EXIF -->
     <section id="caption-drawer" class="tool-drawer is-hidden" aria-label="Generador de Caption para Instagram">
+      <div class="drawer-head"><span class="drawer-head-title">Caption EXIF</span><button class="drawer-close" type="button" aria-label="Cerrar panel">✕</button></div>
       <div class="drawer-row drawer-row--tools">
         <div class="ratio-group caption-cat-group">
           <button id="cap-cat-nature" class="pill-btn ratio-btn is-active" data-cap-cat="nature" type="button">Naturaleza / Fauna</button>
@@ -422,25 +590,17 @@
     </section>
 
     <!-- Selector horizontal táctil de las 14 simulaciones -->
-    <section class="film-strip-wrap" aria-label="Simulaciones de película">
-      <div class="strip-head">
-        <span class="strip-head-kicker">Estilo</span>
-        <span id="preset-readout" class="readout-film">CLASSIC CHROME</span>
-        <span id="photo-counter" class="readout-counter is-hidden">1 / 1</span>
-      </div>
-      <div id="film-strip" class="film-strip"></div>
-    </section>
-
     <!-- Herramientas de edición (aparecen al seleccionar) -->
     <section id="quick-controls" class="tool-rail" aria-label="Herramientas de edición">
       <div class="quick-controls">
-        <button id="ai-drawer-btn" class="pill-btn quick-tool pill-btn--ai is-active" type="button" aria-controls="ai-drawer" aria-expanded="false">IA Luz</button>
-        <button id="layers-drawer-btn" class="pill-btn quick-tool" type="button" aria-controls="layers-drawer" aria-expanded="false">Capas</button>
+        <button id="ai-drawer-btn" class="pill-btn quick-tool pill-btn--ai is-active" type="button" aria-controls="ai-drawer" aria-expanded="false">IA</button>
+        <button id="manual-mode-btn" class="pill-btn quick-tool manual-mode-btn" type="button" aria-expanded="false">Manual</button>
+        <button id="style-drawer-btn" class="pill-btn quick-tool" type="button" aria-controls="style-drawer" aria-expanded="false">Estilos</button>
         <button id="fx-drawer-btn" class="pill-btn quick-tool" type="button" aria-controls="fx-drawer" aria-expanded="false">Efectos</button>
         <button id="crop-drawer-btn" class="pill-btn quick-tool" type="button" aria-controls="crop-drawer" aria-expanded="false">Encuadre</button>
         <button id="sharp-drawer-btn" class="pill-btn quick-tool" type="button" aria-controls="sharp-drawer" aria-expanded="false">Nitidez</button>
         <button id="blend-drawer-btn" class="pill-btn quick-tool" type="button" aria-controls="blend-drawer" aria-expanded="false">Mezcla</button>
-        <button id="fusion-drawer-btn" class="pill-btn quick-tool" type="button" aria-controls="fusion-drawer" aria-expanded="false">Fusión</button>
+        <button id="layers-drawer-btn" class="pill-btn quick-tool" type="button" aria-controls="layers-drawer" aria-expanded="false">Capas</button>
       </div>
     </section>
 
@@ -485,7 +645,8 @@
       </div>
 
       <div class="top-actions">
-        <button id="video-opt-drawer-btn" class="pill-btn pill-btn--accent" type="button" aria-controls="video-opt-drawer" aria-expanded="false">IA &amp; Óptica</button>
+        <button id="video-ai-mode-btn" class="pill-btn video-mode-btn video-mode-btn--ai" type="button">IA rápida</button>
+        <button id="video-manual-mode-btn" class="pill-btn video-mode-btn" type="button" aria-controls="video-opt-drawer" aria-expanded="false">Manual</button>
       </div>
     </header>
 
@@ -633,6 +794,7 @@
   <script src="./webgl_engine.js"></script>
   <script src="./inpaint_engine.js"></script>
   <script src="./layer_compositor.js"></script>
+  <script src="./bluedot_ai.js"></script>
   <script src="./app.js"></script>
   <script src="./video_webgl.js"></script>
   <script src="./video_exporter.js"></script>

@@ -20,7 +20,8 @@
   const CROP_MODES = {
     original: { id: 'original', label: 'Orig', suffix: '' },
     '4:5':    { id: '4:5',      label: '4:5 V', suffix: '_4x5V' },
-    '5:4':    { id: '5:4',      label: '5:4 H', suffix: '_5x4H' }
+    '5:4':    { id: '5:4',      label: '5:4 H', suffix: '_5x4H' },
+    '9:16':   { id: '9:16',     label: '9:16 Historia', suffix: '_9x16Historia' }
   };
 
   // DOM References
@@ -83,6 +84,8 @@
   const ortonGlowSlider     = document.getElementById('orton-glow-slider');
   const cropDrawer          = document.getElementById('crop-drawer');
   const ratioOrigBtn        = document.getElementById('ratio-orig-btn');
+  const ratio916Btn         = document.getElementById('ratio-916-btn');
+  const flipHBtn            = document.getElementById('flip-h-btn');
   const ratio45Btn          = document.getElementById('ratio-45-btn');
   const ratio54Btn          = document.getElementById('ratio-54-btn');
   const cropResetBtn        = document.getElementById('crop-reset-btn');
@@ -94,6 +97,7 @@
   const stampLogoBtn        = document.getElementById('stamp-logo-btn');
   const stampLogoResetBtn   = document.getElementById('stamp-logo-reset-btn');
   const frameOptionsRow     = document.getElementById('frame-options-row');
+  const frameDrawer        = document.getElementById('frame-drawer');
   const frameIvoryBtn       = document.getElementById('frame-ivory-btn');
   const frameGraphiteBtn    = document.getElementById('frame-graphite-btn');
   const frameTitleInput     = document.getElementById('frame-title-input');
@@ -122,7 +126,6 @@
   const deblurSlider        = document.getElementById('deblur-slider');
   const denoiseVal          = document.getElementById('denoise-val');
   const denoiseSlider       = document.getElementById('denoise-slider');
-  const fusionDrawer        = document.getElementById('fusion-drawer');
   const fusionAddBtn        = document.getElementById('fusion-add-btn');
   const fusionSourceStrip   = document.getElementById('fusion-source-strip');
   const fusionClearBtn      = document.getElementById('fusion-clear-btn');
@@ -133,6 +136,7 @@
   const fusionVal           = document.getElementById('fusion-val');
   const fusionSlider        = document.getElementById('fusion-slider');
   const aiDrawerBtn         = document.getElementById('ai-drawer-btn');
+  const manualModeBtn       = document.getElementById('manual-mode-btn');
   const fxDrawerBtn         = document.getElementById('fx-drawer-btn');
   const fxDrawer            = document.getElementById('fx-drawer');
   const fxModeStrip         = document.getElementById('fx-mode-strip');
@@ -158,9 +162,11 @@
   const cropDrawerBtn       = document.getElementById('crop-drawer-btn');
   const sharpDrawerBtn      = document.getElementById('sharp-drawer-btn');
   const blendDrawerBtn      = document.getElementById('blend-drawer-btn');
-  const fusionDrawerBtn     = document.getElementById('fusion-drawer-btn');
+  const styleDrawerBtn      = document.getElementById('style-drawer-btn');
+  const styleNoneBtn        = document.getElementById('style-none-btn');
   const layersDrawerBtn     = document.getElementById('layers-drawer-btn');
   const layersDrawer        = document.getElementById('layers-drawer');
+  const styleDrawer         = document.getElementById('style-drawer');
   const layersList          = document.getElementById('layers-list');
   const layerAddAdjBtn      = document.getElementById('layer-add-adj-btn');
   const layerAddImgBtn      = document.getElementById('layer-add-img-btn');
@@ -172,7 +178,25 @@
   const layerMaskPaintBtn   = document.getElementById('layer-mask-paint-btn');
   const layerMaskClearBtn   = document.getElementById('layer-mask-clear-btn');
   const layerOpacitySlider  = document.getElementById('layer-opacity-slider');
-  const layerOpacityVal     = document.getElementById('layer-opacity-val');
+  const layerOpacityVal    = document.getElementById('layer-opacity-val');
+  const layerAddPaintBtn    = document.getElementById('layer-add-paint-btn');
+  const paintControlsRow    = document.getElementById('paint-controls-row');
+  const paintDivider        = document.getElementById('paint-divider');
+  const paintSizeRow        = document.getElementById('paint-size-row');
+  const paintBrushBtn       = document.getElementById('paint-brush-btn');
+  const paintColorInput     = document.getElementById('paint-color-input');
+  const paintSizeSlider     = document.getElementById('paint-size-slider');
+  const paintSizeVal        = document.getElementById('paint-size-val');
+  const paintUndoBtn        = document.getElementById('paint-undo-btn');
+  const paintClearBtn       = document.getElementById('paint-clear-btn');
+  const undoEditBtn         = document.getElementById('undo-edit-btn');
+  const redoEditBtn          = document.getElementById('redo-edit-btn');
+  const aiIdeasPanel         = document.getElementById('ai-ideas-panel');
+  const aiIdeasList          = document.getElementById('ai-ideas-list');
+  const aiIdeasClose         = document.getElementById('ai-ideas-close');
+  const aiIdeasManualBtn     = document.getElementById('ai-ideas-manual-btn');
+  const aiIdeasShareBtn      = document.getElementById('ai-ideas-share-btn');
+
   const captionDrawer       = document.getElementById('caption-drawer');
   const capCatNature        = document.getElementById('cap-cat-nature');
   const capCatMinimal       = document.getElementById('cap-cat-minimal');
@@ -219,10 +243,15 @@
   let photos = [];
   let activeIndex = -1;
   let isComparing = false;
-  let openDrawer = null; // null | 'ai' | 'fx' | 'crop' | 'sharp' | 'blend' | 'fusion' | 'layers' | 'caption'
+  let openDrawer = null; // null | 'ai' | 'style' | 'fx' | 'crop' | 'sharp' | 'blend' | 'frame' | 'layers' | 'caption'
   let brushMode = null;  // null | 'paint' | 'erase'
   let layerMaskBrushActive = false;
   let layerMaskTint = 0.0;
+  let paintBrushActive = false;
+  let paintColor = '#F7A263';
+  let paintSize = 14;
+  let activePaintStroke = null;
+  let toolsVisible = false;
   let activeFxTab = 'glow';
   let eraseBrushActive = true;
   let eraseBrushSize = 35;
@@ -617,30 +646,60 @@
     doubleExp:  { key: 'fxDoubleExp',  label: 'Double Exposure' }
   };
 
+  // Cierre suave: el cajón colapsa y se desvanece en ~190ms.
+  function animateDrawerClose(id, el) {
+    if (!el || el.classList.contains('is-hidden')) return;
+    const h = el.offsetHeight;
+    el.style.height = `${h}px`;
+    el.style.overflow = 'hidden';
+    void el.offsetWidth;
+    el.classList.add('is-leaving');
+    setTimeout(() => {
+      if (!el.classList.contains('is-leaving')) return;
+      el.classList.remove('is-leaving');
+      el.style.height = '';
+      el.style.overflow = '';
+      if (openDrawer !== id) {
+        el.classList.add('is-hidden');
+      }
+    }, 190);
+  }
+
   function setDrawer(name) {
+    const prevDrawer = openDrawer;
     openDrawer = openDrawer === name ? null : name;
-    aiDrawer.classList.toggle('is-hidden', openDrawer !== 'ai');
-    fxDrawer.classList.toggle('is-hidden', openDrawer !== 'fx');
-    cropDrawer.classList.toggle('is-hidden', openDrawer !== 'crop');
-    sharpDrawer.classList.toggle('is-hidden', openDrawer !== 'sharp');
-    blendDrawer.classList.toggle('is-hidden', openDrawer !== 'blend');
-    fusionDrawer.classList.toggle('is-hidden', openDrawer !== 'fusion');
-    if (layersDrawer) layersDrawer.classList.toggle('is-hidden', openDrawer !== 'layers');
-    if (captionDrawer) captionDrawer.classList.toggle('is-hidden', openDrawer !== 'caption');
+
+    const drawerEls = [
+      ['ai', aiDrawer], ['fx', fxDrawer], ['crop', cropDrawer], ['sharp', sharpDrawer],
+      ['blend', blendDrawer], ['style', styleDrawer], ['frame', frameDrawer],
+      ['layers', layersDrawer], ['caption', captionDrawer]
+    ];
+    const closing = prevDrawer && prevDrawer !== openDrawer ? prevDrawer : null;
+    drawerEls.forEach(([id, el]) => {
+      if (!el) return;
+      if (id === closing) return; // se cierra con animación propia
+      el.classList.remove('is-leaving');
+      el.classList.toggle('is-hidden', openDrawer !== id);
+    });
+    if (closing) {
+      const closingEl = (drawerEls.find(([id]) => id === closing) || [])[1];
+      animateDrawerClose(closing, closingEl);
+    }
 
     aiDrawerBtn.classList.toggle('is-open', openDrawer === 'ai');
     fxDrawerBtn.classList.toggle('is-open', openDrawer === 'fx');
     cropDrawerBtn.classList.toggle('is-open', openDrawer === 'crop');
     sharpDrawerBtn.classList.toggle('is-open', openDrawer === 'sharp');
     blendDrawerBtn.classList.toggle('is-open', openDrawer === 'blend');
-    fusionDrawerBtn.classList.toggle('is-open', openDrawer === 'fusion');
+    if (styleDrawerBtn) styleDrawerBtn.classList.toggle('is-open', openDrawer === 'style');
+    if (quickFrameBtn) quickFrameBtn.classList.toggle('is-open', openDrawer === 'frame');
     if (layersDrawerBtn) layersDrawerBtn.classList.toggle('is-open', openDrawer === 'layers');
     if (captionToggleBtn) captionToggleBtn.classList.toggle('is-open', openDrawer === 'caption');
 
     [
-      [aiDrawerBtn, 'ai'], [fxDrawerBtn, 'fx'], [cropDrawerBtn, 'crop'],
+      [aiDrawerBtn, 'ai'], [styleDrawerBtn, 'style'], [fxDrawerBtn, 'fx'], [cropDrawerBtn, 'crop'],
       [sharpDrawerBtn, 'sharp'], [blendDrawerBtn, 'blend'],
-      [fusionDrawerBtn, 'fusion'], [layersDrawerBtn, 'layers'],
+      [layersDrawerBtn, 'layers'],
       [captionToggleBtn, 'caption']
     ].forEach(([button, drawer]) => {
       if (button) button.setAttribute('aria-expanded', String(openDrawer === drawer));
@@ -654,18 +713,32 @@
     if (openDrawer !== 'layers') {
       layerMaskBrushActive = false;
       layerMaskTint = 0.0;
+      paintBrushActive = false;
     }
     if (openDrawer === 'fusion') {
       renderFusionSourceStrip();
     }
     if (openDrawer === 'layers') {
       renderLayersUI();
+      renderFusionSourceStrip();
     }
     if (openDrawer === 'caption') {
       renderCaptionDrawerUI();
     }
     updateHeaderControls();
     requestAnimationFrame(() => syncEditorialStage());
+  }
+
+  // Nada fijo: las opciones (estilos, recuadros, acción) aparecen
+  // solo con un toque corto sobre la foto y se ocultan igual.
+  function setToolsVisible(visible) {
+    toolsVisible = visible;
+    editorScreen.classList.toggle('is-tools-visible', visible);
+    if (!visible && openDrawer) setDrawer(null);
+    requestAnimationFrame(() => {
+      syncEditorialStage();
+      redrawPreview();
+    });
   }
 
   // Resolves the WebGL engine constructor defensively. An installed PWA can run
@@ -703,6 +776,7 @@
     if (!oldList || !oldList.length) return;
     for (let i = 0; i < oldList.length; i++) {
       const p = oldList[i];
+      editHistory.delete(p.id);
       if (p.maskCanvas) {
         p.maskCanvas.width = 0;
         p.maskCanvas.height = 0;
@@ -747,24 +821,20 @@
 
     presetReadout.textContent = p2 && pct2 > 0
       ? `${p1.shortName.toUpperCase()} + ${p2.shortName.toUpperCase()}`
-      : p1.name.toUpperCase();
+      : (pct1 <= 0 ? 'NATURAL' : p1.name.toUpperCase());
 
     // Combinable Dual AI (✦ IA Luz + ☾ IA Dark) & Color Controls Sync
     const lightPct = Math.round(photo.aiLightStrength * 100);
     const darkPct = Math.round(photo.aiDarkStrength * 100);
-    aiDrawerBtn.classList.remove('pill-btn--ai', 'pill-btn--dark', 'pill-btn--dual', 'is-active');
+    aiDrawerBtn.classList.remove('pill-btn--dark', 'pill-btn--dual', 'is-active', 'has-value');
     if (lightPct > 0 && darkPct > 0) {
-      aiDrawerBtn.classList.add('pill-btn--dual', 'is-active');
-      aiDrawerBtn.textContent = `${lightPct}/${darkPct}`;
+      aiDrawerBtn.classList.add('pill-btn--dual', 'is-active', 'has-value');
     } else if (darkPct > 0) {
-      aiDrawerBtn.classList.add('pill-btn--dark', 'is-active');
-      aiDrawerBtn.textContent = darkPct < 100 ? `Dark ${darkPct}%` : 'IA Dark';
+      aiDrawerBtn.classList.add('pill-btn--dark', 'is-active', 'has-value');
     } else if (lightPct > 0) {
-      aiDrawerBtn.classList.add('pill-btn--ai', 'is-active');
-      aiDrawerBtn.textContent = lightPct < 100 ? `Luz ${lightPct}%` : 'IA Luz';
+      aiDrawerBtn.classList.add('pill-btn--ai', 'is-active', 'has-value');
     } else {
       aiDrawerBtn.classList.add('pill-btn--ai');
-      aiDrawerBtn.textContent = 'IA OFF';
     }
 
     aiLightBtn.classList.toggle('is-active', lightPct > 0);
@@ -814,7 +884,8 @@
     const sugs = photo.aiProfile
       ? (useDarkSugs ? photo.aiProfile.darkSuggestions : photo.aiProfile.suggestions)
       : null;
-    if ((lightPct > 0 || darkPct > 0) && sugs && sugs.length && !photo.sugDismissed && !isComparing && !openDrawer) {
+    if ((lightPct > 0 || darkPct > 0) && sugs && sugs.length && !photo.sugDismissed && !isComparing && !openDrawer
+        && aiIdeasPanel && aiIdeasPanel.classList.contains('is-hidden')) {
       const sug = sugs[photo.sugIndex % sugs.length];
       aiSugText.textContent = (useDarkSugs ? '☾ ' : '✦ ') + sug.title;
       aiSuggestionBar.classList.remove('is-hidden');
@@ -825,22 +896,12 @@
     // Crop, Editorial Frame, Sello BlueDot & Caption Sync
     const isModifiedCrop = photo.cropMode !== 'original' || photo.zoom > 1.01 || Math.abs(photo.angle) > 0.05 || !!photo.frameEnabled;
     cropDrawerBtn.classList.toggle('is-active', isModifiedCrop);
-    if (photo.cropMode !== 'original') {
-      const m = CROP_MODES[photo.cropMode];
-      cropDrawerBtn.textContent = photo.zoom > 1.03 ? `${m.label} · ${photo.zoom.toFixed(1)}×` : m.label;
-    } else if (photo.frameEnabled) {
-      cropDrawerBtn.textContent = 'Encuadre · Marco';
-    } else if (photo.zoom > 1.03) {
-      cropDrawerBtn.textContent = `Zoom ${photo.zoom.toFixed(1)}×`;
-    } else if (Math.abs(photo.angle) > 0.1) {
-      cropDrawerBtn.textContent = `${photo.angle.toFixed(1)}°`;
-    } else {
-      cropDrawerBtn.textContent = 'Encuadre';
-    }
+    cropDrawerBtn.classList.toggle('has-value', isModifiedCrop);
 
     ratioOrigBtn.classList.toggle('is-active', photo.cropMode === 'original');
     ratio45Btn.classList.toggle('is-active', photo.cropMode === '4:5');
     ratio54Btn.classList.toggle('is-active', photo.cropMode === '5:4');
+    ratio916Btn.classList.toggle('is-active', photo.cropMode === '9:16');
     zoomSlider.value = photo.zoom.toFixed(2);
     zoomVal.textContent = `${photo.zoom.toFixed(1)}×`;
     angleSlider.value = photo.angle.toFixed(1);
@@ -907,18 +968,12 @@
     const mPct = Math.round((photo.deblurStrength || 0) * 100);
     const dPct = Math.round((photo.denoise || 0) * 100);
     const hasAnySharpOrDeblur = sPct > 1 || mPct > 1;
-    sharpDrawerBtn.classList.toggle('is-soft', hasAnySharpOrDeblur || dPct > 5);
-    if (sPct > 1 && mPct > 1) {
-      sharpDrawerBtn.textContent = 'Nit+Mov';
-    } else if (mPct > 1) {
-      sharpDrawerBtn.textContent = `Anti-Mov ${mPct}%`;
-    } else if (sPct > 1) {
-      sharpDrawerBtn.textContent = `Nitidez ${sPct}%`;
-    } else if (dPct > 5) {
-      sharpDrawerBtn.textContent = `Ruido -${dPct}%`;
-    } else {
-      sharpDrawerBtn.textContent = 'Nitidez';
-    }
+    // El punto solo marca ediciones manuales: el antiruido y el
+    // anti-movimiento automáticos del perfil IA son ajustes invisibles.
+    const autoDeblurPct = Math.round((((photo.aiProfile && photo.aiProfile.autoDeblur) || 0) * 100));
+    const manualSharpEdit = sPct > 1 || mPct > autoDeblurPct + 1;
+    sharpDrawerBtn.classList.toggle('is-soft', manualSharpEdit);
+    sharpDrawerBtn.classList.toggle('has-value', manualSharpEdit);
 
     brushPaintBtn.classList.toggle('is-active', brushMode === 'paint');
     brushEraseBtn.classList.toggle('is-active', brushMode === 'erase');
@@ -933,14 +988,22 @@
     denoiseVal.textContent = `${dPct}%`;
 
     // Blend Drawer & Button Sync
-    blendDrawerBtn.textContent = p2 && pct2 > 0
-      ? `Mezcla ${pct1}+${pct2}%`
-      : `Mezcla ${pct1}%`;
-    blendDrawerBtn.classList.toggle('is-soft', pct1 < 100 || !!(p2 && pct2 > 0));
+    // El punto de Mezcla solo marca que hay un SEGUNDO estilo combinado;
+    // la fuerza del estilo principal pertenece a Estilos, no a Mezcla.
+    const hasSecondStyle = !!(p2 && pct2 > 0);
+    blendDrawerBtn.classList.toggle('is-soft', hasSecondStyle);
+    blendDrawerBtn.classList.toggle('has-value', hasSecondStyle);
 
-    primaryNameVal.textContent = p1.name;
+    // Sin estilo activo (intensidad 0) no se muestra nombre de preset:
+    // la fila dice "Sin estilo" y "Ninguno" queda marcado como estado real.
+    primaryNameVal.textContent = pct1 <= 0 ? 'Sin estilo' : p1.name;
     opacityVal.textContent = `${pct1}%`;
     opacitySlider.value = String(pct1);
+    if (styleNoneBtn) {
+      styleNoneBtn.classList.toggle('is-active', pct1 <= 0);
+    }
+    syncManualToneSliders(photo);
+    if (flipHBtn) flipHBtn.classList.toggle('is-active', !!photo.flipH);
 
     updateBlendSelection(photo.preset2Id);
     if (p2) {
@@ -952,10 +1015,8 @@
       secondarySliderWrap.classList.add('is-hidden');
     }
 
-    // Fusion Drawer & Button Sync
+    // Fusion controls (now inside Capas drawer)
     const fusionActive = !!(photo.fusionFile && photo.fusionMode > 0 && photo.fusionAmount > 0.005);
-    fusionDrawerBtn.classList.toggle('is-soft', fusionActive);
-    fusionDrawerBtn.textContent = fusionActive ? `Fusión ${Math.round(photo.fusionAmount * 100)}%` : 'Fusión';
     fusionModeSharp.classList.toggle('is-active', photo.fusionMode === 1 || photo.fusionMode === 0);
     fusionModeScreen.classList.toggle('is-active', photo.fusionMode === 2);
     fusionModeMix.classList.toggle('is-active', photo.fusionMode === 3);
@@ -974,7 +1035,7 @@
       }
     });
     fxDrawerBtn.classList.toggle('is-soft', activeFxCount > 0);
-    fxDrawerBtn.textContent = activeFxCount > 0 ? `Efectos (${activeFxCount})` : 'Efectos';
+    fxDrawerBtn.classList.toggle('has-value', activeFxCount > 0);
 
     if (fxModeStrip) {
       const chips = fxModeStrip.querySelectorAll('.fx-chip');
@@ -1027,7 +1088,7 @@
       eraseSizeVal.textContent = String(eraseBrushSize);
     }
 
-    updateFilmStripSelection(photo.presetId);
+    updateFilmStripSelection(photo.intensity > 0 ? photo.presetId : null);
     refreshThumbStripDots();
 
     // Layers Drawer & Button Sync ("Capas")
@@ -1037,7 +1098,7 @@
       const activeLayer = layers[photo.activeLayerIndex] || layers[0];
       const isMulti = window.BlueDotLayers.hasActiveMultiLayers(photo);
       layersDrawerBtn.classList.toggle('is-soft', isMulti);
-      layersDrawerBtn.textContent = count > 1 ? `Capas (${count})` : 'Capas';
+      layersDrawerBtn.classList.toggle('has-value', isMulti);
 
       if (activeLayer && layerOpacitySlider && layerOpacityVal && layerBlendBtn && layerMaskPaintBtn) {
         const opPct = Math.round((typeof activeLayer.opacity === 'number' ? activeLayer.opacity : 1.0) * 100);
@@ -1058,6 +1119,21 @@
         }
         if (layerDownBtn) {
           layerDownBtn.disabled = photo.activeLayerIndex <= 0;
+        }
+      }
+      if (paintControlsRow && paintSizeRow) {
+        const isPaintLayer = !!(activeLayer && activeLayer.isPaint);
+        paintControlsRow.classList.toggle('is-hidden', !isPaintLayer);
+        paintSizeRow.classList.toggle('is-hidden', !isPaintLayer);
+        if (paintDivider) {
+          paintDivider.classList.toggle('is-hidden', !isPaintLayer);
+        }
+        if (paintBrushBtn) {
+          paintBrushBtn.classList.toggle('is-active', paintBrushActive && isPaintLayer);
+        }
+        if (paintSizeSlider && paintSizeVal) {
+          paintSizeSlider.value = String(paintSize);
+          paintSizeVal.textContent = String(paintSize);
         }
       }
       if (openDrawer === 'layers') {
@@ -1233,12 +1309,25 @@
   function redrawPreview() {
     const photo = photos[activeIndex];
     if (!photo || !engine) return;
+    pushEditHistory(photo);
     const activeOffset = ensureCropOffsetForMode(photo, photo.cropMode);
     const baseOpts = {
       aiProfile: photo.aiProfile,
       aiLightStrength: photo.aiLightStrength,
       aiDarkStrength: photo.aiDarkStrength,
       colorSat: photo.colorSat,
+      exposure: photo.exposure,
+      contrast: photo.contrast,
+      shadowLift: photo.shadowLift,
+      highlightRecover: photo.highlightRecover,
+      warmth: photo.warmth,
+      tint: photo.tint,
+      satWarm: photo.satWarm,
+      satCool: photo.satCool,
+      toneBlack: photo.toneBlack,
+      toneWhite: photo.toneWhite,
+      toneGamma: photo.toneGamma,
+      flipH: photo.flipH,
       subjectPop: photo.subjectPop || 0.0,
       skyDrama: photo.skyDrama || 0.0,
       foregroundAnchor: photo.foregroundAnchor || 0.0,
@@ -1319,6 +1408,7 @@
 
     const token = ++activeLoadToken;
     const photo = photos[index];
+    hideAiIdeasPanel();
 
     if (window.BlueDotRaw && window.BlueDotRaw.isRawFile(photo.file) && !photo.decodedBlob) {
       setBusy(true, 'Revelando RAW 14-bit…');
@@ -1329,6 +1419,10 @@
       if (token !== activeLoadToken) {
         loaded.revoke();
         return;
+      }
+      if (loaded && loaded.img) {
+        photo.sourceW = loaded.img.naturalWidth || loaded.img.width || 0;
+        photo.sourceH = loaded.img.naturalHeight || loaded.img.height || 0;
       }
 
       const eng = ensureEngine();
@@ -1373,6 +1467,7 @@
         eng.setFusionSource(null);
       }
 
+      resetEditHistoryFor(photo);
       updateHeaderControls();
       if (openDrawer === 'fusion') renderFusionSourceStrip();
       redrawPreview();
@@ -1414,6 +1509,11 @@
     const photo = photos[activeIndex];
     if (!photo) return;
     photo.presetId = presetId;
+    // Desde el estado natural (intensidad 0), elegir un estilo lo aplica
+    // a fuerza completa; con un estilo activo solo se cambia el estilo.
+    if (!(photo.intensity > 0)) {
+      photo.intensity = DEFAULT_INTENSITY;
+    }
     const preset = presetById[presetId];
     if (preset && preset.defaultSpatial) {
       const ds = preset.defaultSpatial;
@@ -1431,6 +1531,9 @@
     }
     updateHeaderControls();
     redrawPreview();
+    // El cajón permanece abierto: así se pueden probar varios estilos
+    // seguidos (toque rápido). La interfaz se oculta con el toque en
+    // la foto o con la ✕ del cajón.
   }
 
   function applySmartAutoRecipe() {
@@ -1818,6 +1921,19 @@
           aiLightStrength: 1.0,
           aiDarkStrength: 0.0,
           colorSat: 1.0,
+      // Tono manual (neutro por defecto: no altera la imagen)
+      exposure: 0.0,
+      contrast: 1.0,
+      shadowLift: 0.0,
+      highlightRecover: 0.0,
+      warmth: 0.0,
+      tint: 0.0,
+      satWarm: 1.0,
+      satCool: 1.0,
+      toneBlack: 0.0,
+      toneWhite: 1.0,
+      toneGamma: 1.0,
+      flipH: false,
           subjectPop: (presetById[DEFAULT_PRESET_ID] && presetById[DEFAULT_PRESET_ID].defaultSpatial && presetById[DEFAULT_PRESET_ID].defaultSpatial.subjectPop) || 0.0,
           skyDrama: (presetById[DEFAULT_PRESET_ID] && presetById[DEFAULT_PRESET_ID].defaultSpatial && presetById[DEFAULT_PRESET_ID].defaultSpatial.skyDrama) || 0.0,
           foregroundAnchor: (presetById[DEFAULT_PRESET_ID] && presetById[DEFAULT_PRESET_ID].defaultSpatial && presetById[DEFAULT_PRESET_ID].defaultSpatial.foregroundAnchor) || 0.0,
@@ -1861,11 +1977,20 @@
 
       disposePhotoList(photos);
       photos = newPhotos;
+      const cameFromWelcome = !welcomeScreen.classList.contains('is-hidden');
+      const entryMode = cameFromWelcome ? 'direct' : null;
       welcomeScreen.classList.add('is-hidden');
       editorScreen.classList.remove('is-hidden');
       activeIndex = 0;
       renderThumbStrip();
       await selectPhoto(0);
+      if (entryMode) {
+        applyNeutralEntry(photos[activeIndex]);
+        resetEditHistoryFor(photos[activeIndex]);
+        if (openDrawer) setDrawer(null);
+        setToolsVisible(false);
+        showToast('Toca la foto para ver las herramientas', 2600);
+      }
     } catch (err) {
       showToast(err.message || 'No se pudieron cargar las fotos');
     } finally {
@@ -1938,6 +2063,296 @@
     showMaskTint = 0.45;
     engine.uploadSharpMask(mc);
     redrawPreview();
+  }
+
+  // Entrada neutral: la foto llega intacta, sin estilo ni ediciones activas.
+  function applyNeutralEntry(photo) {
+    if (!photo) return;
+    photo.intensity = 0.0;
+    photo.aiLightStrength = 0.0;
+    photo.aiDarkStrength = 0.0;
+    photo.subjectPop = 0.0;
+    photo.skyDrama = 0.0;
+    photo.foregroundAnchor = 0.0;
+    photo.ortonGlow = 0.0;
+    photo.radialLight = 0.0;
+    photo.exposure = 0.0;
+    photo.contrast = 1.0;
+    photo.shadowLift = 0.0;
+    photo.highlightRecover = 0.0;
+    photo.warmth = 0.0;
+    photo.tint = 0.0;
+    photo.satWarm = 1.0;
+    photo.satCool = 1.0;
+    photo.toneBlack = 0.0;
+    photo.toneWhite = 1.0;
+    photo.toneGamma = 1.0;
+    photo.flipH = false;
+    updateHeaderControls();
+    redrawPreview();
+  }
+
+  // ---------- Panel de ideas IA (entrada en modo IA) ----------
+
+  function hideAiIdeasPanel() {
+    if (aiIdeasPanel) aiIdeasPanel.classList.add('is-hidden');
+  }
+
+  function showAiIdeasPanel(photo, activeId) {
+    if (!aiIdeasPanel || !aiIdeasList || !photo || !photo.aiProfile) return;
+    aiIdeasList.innerHTML = '';
+    const items = [];
+    items.push({ kind: 'auto', icon: '✦', title: 'Auto IA', desc: 'Receta completa según esta foto' });
+    const sugs = photo.aiProfile.suggestions || [];
+    sugs.slice(0, 3).forEach((sug, i) => {
+      items.push({
+        kind: 'sug', icon: ['◈', '☾', '✧'][i % 3],
+        title: sug.title || 'Idea IA',
+        desc: sug.rationale || 'Ajuste sugerido por la IA',
+        sugIndex: i
+      });
+    });
+    if (!items.length) return;
+    items.forEach((item) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ai-idea-card' + (activeId && item.kind === activeId ? ' is-active' : '');
+      const icon = document.createElement('span');
+      icon.className = 'ai-idea-icon';
+      icon.textContent = item.icon;
+      const text = document.createElement('span');
+      text.className = 'ai-idea-text';
+      const t1 = document.createElement('span');
+      t1.className = 'ai-idea-title';
+      t1.textContent = item.title;
+      const t2 = document.createElement('small');
+      t2.textContent = item.desc;
+      text.appendChild(t1);
+      text.appendChild(t2);
+      btn.appendChild(icon);
+      btn.appendChild(text);
+      btn.addEventListener('click', () => {
+        if (item.kind === 'auto') {
+          applySmartAutoRecipe();
+        } else {
+          photo.sugIndex = item.sugIndex;
+          applySuggestion();
+        }
+        // El panel permanece: marca la idea activa y permite probar
+        // las demás (cada aplicación queda en el historial ↶/↷).
+        aiIdeasList.querySelectorAll('.ai-idea-card').forEach((c) => c.classList.remove('is-active'));
+        btn.classList.add('is-active');
+      });
+      aiIdeasList.appendChild(btn);
+    });
+    aiIdeasPanel.classList.remove('is-hidden');
+  }
+
+  if (aiIdeasClose) {
+    aiIdeasClose.addEventListener('click', () => {
+      hideAiIdeasPanel();
+      showToast('Toca la foto para editar a mano', 2200);
+    });
+  }
+
+  if (aiIdeasManualBtn) {
+    aiIdeasManualBtn.addEventListener('click', () => {
+      hideAiIdeasPanel();
+      if (openDrawer !== 'ai') setDrawer('ai');
+    });
+  }
+
+  if (aiIdeasShareBtn) {
+    aiIdeasShareBtn.addEventListener('click', () => {
+      hideAiIdeasPanel();
+      exportCurrentPhoto();
+    });
+  }
+
+  // ---------- Controles de tono manual (Exposición / WB / HSL / Curvas) ----------
+
+  const MANUAL_TONE_SLIDERS = [
+    ['exposure-slider', 'exposure-val', 'exposure', (v) => `${v.toFixed(1)} EV`],
+    ['contrast-slider', 'contrast-val', 'contrast', (v) => `${Math.round(v * 100)}%`],
+    ['shadow-lift-slider', 'shadow-lift-val', 'shadowLift', (v) => `${Math.round(v * 100)}%`],
+    ['highlight-recover-slider', 'highlight-recover-val', 'highlightRecover', (v) => `${Math.round(v * 100)}%`],
+    ['warmth-slider', 'warmth-val', 'warmth', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`],
+    ['tint-slider', 'tint-val', 'tint', (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`],
+    ['sat-warm-slider', 'sat-warm-val', 'satWarm', (v) => `${Math.round(v * 100)}%`],
+    ['sat-cool-slider', 'sat-cool-val', 'satCool', (v) => `${Math.round(v * 100)}%`],
+    ['tone-black-slider', 'tone-black-val', 'toneBlack', (v) => v.toFixed(2)],
+    ['tone-white-slider', 'tone-white-val', 'toneWhite', (v) => v.toFixed(2)],
+    ['tone-gamma-slider', 'tone-gamma-val', 'toneGamma', (v) => v.toFixed(2)]
+  ];
+
+  function syncManualToneSliders(photo) {
+    MANUAL_TONE_SLIDERS.forEach(([sliderId, valId, key, format]) => {
+      const el = document.getElementById(sliderId);
+      if (!el) return;
+      const isUnity = key === 'contrast' || key === 'satWarm' || key === 'satCool' || key === 'toneWhite' || key === 'toneGamma';
+      const current = typeof photo[key] === 'number' ? photo[key] : (isUnity ? 1.0 : 0.0);
+      el.value = String(Math.round(current * 100));
+      const val = document.getElementById(valId);
+      if (val) val.textContent = format(current);
+    });
+  }
+
+  MANUAL_TONE_SLIDERS.forEach(([sliderId, valId, key, format]) => {
+    const el = document.getElementById(sliderId);
+    if (!el) return;
+    el.addEventListener('input', () => {
+      const photo = photos[activeIndex];
+      if (!photo) return;
+      const raw = parseFloat(el.value) || 0;
+      photo[key] = raw / 100;
+      const val = document.getElementById(valId);
+      if (val) val.textContent = format(photo[key]);
+      redrawPreview();
+    });
+  });
+
+  if (flipHBtn) {
+    flipHBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      if (!photo) return;
+      photo.flipH = !photo.flipH;
+      updateHeaderControls();
+      redrawPreview();
+      showToast(photo.flipH ? 'Espejo horizontal activado' : 'Espejo horizontal desactivado', 1600);
+    });
+  }
+
+  // ---------- Pintura con el dedo sobre capa ----------
+
+  function getActivePaintLayer(photo) {
+    if (!photo || !photo.layers) return null;
+    const layer = photo.layers[photo.activeLayerIndex];
+    return layer && layer.isPaint && layer.imageEl ? layer : null;
+  }
+
+  function createPaintLayerForPhoto(photo) {
+    window.BlueDotLayers.syncActiveLayerFromPhoto(photo);
+    const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
+    const paintCount = layers.filter((l) => l && l.isPaint).length + 1;
+    const baseW = photo.sourceW || 0;
+    const baseH = photo.sourceH || 0;
+    const aspect = baseW && baseH ? baseW / baseH : 1.0;
+    let w = 2048;
+    let h = Math.round(w / aspect);
+    if (h > 2048) {
+      h = 2048;
+      w = Math.round(h * aspect);
+    }
+    if (baseW && baseW < w) {
+      w = baseW;
+      h = baseH;
+    }
+    w = Math.max(2, w);
+    h = Math.max(2, h);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const layer = window.BlueDotLayers.createImageLayer(`Pintura ${paintCount}`, null, null, `Pintura ${paintCount}`);
+    layer.isPaint = true;
+    layer.imageEl = canvas;
+    layer.paintStrokes = [];
+    layer.opacity = 1.0;
+    layer.blendMode = 'source-over';
+    layers.push(layer);
+    window.BlueDotLayers.loadLayerIntoPhoto(photo, layers.length - 1);
+    updateHeaderControls();
+    redrawPreview();
+    return layer;
+  }
+
+  function replayPaintStrokes(layer) {
+    const canvas = layer.imageEl;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const strokes = layer.paintStrokes || [];
+    for (const s of strokes) {
+      ctx.strokeStyle = s.color;
+      ctx.fillStyle = s.color;
+      ctx.lineWidth = s.size;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const pts = s.points;
+      ctx.beginPath();
+      ctx.arc(pts[0], pts[1], s.size / 2, 0, Math.PI * 2);
+      ctx.fill();
+      if (pts.length > 2) {
+        ctx.beginPath();
+        ctx.moveTo(pts[0], pts[1]);
+        for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+        ctx.stroke();
+      }
+    }
+  }
+
+  function paintStrokeAt(clientX, clientY, isStart) {
+    const photo = photos[activeIndex];
+    if (!photo || !engine) return;
+    const layer = getActivePaintLayer(photo);
+    if (!layer) return;
+    const rect = previewCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const u = (clientX - rect.left) / rect.width;
+    const v = (clientY - rect.top) / rect.height;
+    if (u < -0.02 || u > 1.02 || v < -0.02 || v > 1.02) return;
+
+    const du = u - 0.5;
+    const dv = v - 0.5;
+    const fullU = lastTransform.uvCenter[0] + du * lastTransform.uvAxisX[0] + dv * lastTransform.uvAxisY[0];
+    const fullV = lastTransform.uvCenter[1] + du * lastTransform.uvAxisX[1] + dv * lastTransform.uvAxisY[1];
+
+    const canvas = layer.imageEl;
+    const cx = fullU * canvas.width;
+    const cy = fullV * canvas.height;
+    const size = Math.max(3, Math.round((canvas.width * paintSize) / 900));
+
+    if (isStart || !activePaintStroke) {
+      activePaintStroke = { color: paintColor, size, points: [cx, cy] };
+    } else {
+      const pts = activePaintStroke.points;
+      const lx = pts[pts.length - 2];
+      const ly = pts[pts.length - 1];
+      if (Math.hypot(cx - lx, cy - ly) < size * 0.2) return;
+      pts.push(cx, cy);
+    }
+
+    const ctx = canvas.getContext('2d');
+    const s = activePaintStroke;
+    ctx.strokeStyle = s.color;
+    ctx.fillStyle = s.color;
+    ctx.lineWidth = s.size;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const n = s.points.length;
+    if (n <= 2) {
+      ctx.beginPath();
+      ctx.arc(s.points[0], s.points[1], s.size / 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(s.points[n - 4], s.points[n - 3]);
+      ctx.lineTo(s.points[n - 2], s.points[n - 1]);
+      ctx.stroke();
+    }
+    redrawPreview();
+  }
+
+  function finishPaintStroke() {
+    if (activePaintStroke && activePaintStroke.points.length >= 2) {
+      const photo = photos[activeIndex];
+      const layer = getActivePaintLayer(photo);
+      if (layer) {
+        if (!layer.paintStrokes) layer.paintStrokes = [];
+        layer.paintStrokes.push(activePaintStroke);
+      }
+    }
+    activePaintStroke = null;
   }
 
   // ---------- Magic Eraser ("🧹 Eliminar cosas") Overlay & Rebuild ----------
@@ -2104,6 +2519,8 @@
 
   previewWrapper.addEventListener('pointerdown', (ev) => {
     if (ev.target.closest('#ai-suggestion-bar')) return;
+    if (ev.target.closest('#ai-ideas-panel')) return;
+    if (ev.target.closest('.stage-arrow')) return;
     if (ev.button !== undefined && ev.button !== 0) return;
     const photo = photos[activeIndex];
     if (!photo) return;
@@ -2129,6 +2546,13 @@
     }
 
     if (activePointers.size === 1) {
+      if (openDrawer === 'layers' && paintBrushActive && getActivePaintLayer(photo)) {
+        gestureMode = 'paint';
+        activePaintStroke = null;
+        paintStrokeAt(ev.clientX, ev.clientY, true);
+        return;
+      }
+
       if (openDrawer === 'layers' && layerMaskBrushActive) {
         gestureMode = 'layer-mask';
         lastLayerMaskX = null;
@@ -2158,18 +2582,15 @@
       dragStartOffX = curOffset.x;
       dragStartOffY = curOffset.y;
 
-      const canPan = lastTransform.canPanX || lastTransform.canPanY;
-      if (!canPan) {
-        enterCompare();
-      } else {
-        gestureMode = 'pending';
-        compareTimer = setTimeout(() => {
-          compareTimer = null;
-          if (gestureMode === 'pending' && activePointers.size === 1) {
-            enterCompare();
-          }
-        }, 160);
-      }
+      // Toque corto = mostrar/ocultar opciones; mantener (160ms) = comparar;
+      // arrastrar = encuadrar. Unificado para fotos con y sin zoom.
+      gestureMode = 'pending';
+      compareTimer = setTimeout(() => {
+        compareTimer = null;
+        if (gestureMode === 'pending' && activePointers.size === 1) {
+          enterCompare();
+        }
+      }, 160);
     }
   });
 
@@ -2190,6 +2611,11 @@
 
     if (gestureMode === 'layer-mask' && activePointers.size === 1) {
       paintLayerMaskAt(ev.clientX, ev.clientY, false);
+      return;
+    }
+
+    if (gestureMode === 'paint' && activePointers.size === 1) {
+      paintStrokeAt(ev.clientX, ev.clientY, false);
       return;
     }
 
@@ -2276,6 +2702,17 @@
         showMaskTint = 0.0;
         updateHeaderControls();
         redrawPreview();
+      }
+      if (gestureMode === 'paint') {
+        finishPaintStroke();
+        updateHeaderControls();
+        redrawPreview();
+      }
+      if (gestureMode === 'pending' && !isComparing) {
+        if (aiIdeasPanel && !aiIdeasPanel.classList.contains('is-hidden')) {
+          hideAiIdeasPanel();
+        }
+        setToolsVisible(!toolsVisible);
       }
       gestureMode = 'idle';
       cropGrid.classList.add('is-hidden');
@@ -2383,6 +2820,18 @@
         aiLightStrength: photo.aiLightStrength,
         aiDarkStrength: photo.aiDarkStrength,
         colorSat: photo.colorSat,
+        exposure: photo.exposure,
+        contrast: photo.contrast,
+        shadowLift: photo.shadowLift,
+        highlightRecover: photo.highlightRecover,
+        warmth: photo.warmth,
+        tint: photo.tint,
+        satWarm: photo.satWarm,
+        satCool: photo.satCool,
+        toneBlack: photo.toneBlack,
+        toneWhite: photo.toneWhite,
+        toneGamma: photo.toneGamma,
+        flipH: photo.flipH,
         subjectPop: photo.subjectPop || 0.0,
         skyDrama: photo.skyDrama || 0.0,
         foregroundAnchor: photo.foregroundAnchor || 0.0,
@@ -2578,23 +3027,198 @@
     }
   }
 
+  // ---------- Historial de edición (flechas: deshacer / volver al principio) ----------
+
+  const EDIT_HISTORY_KEYS = [
+    'presetId', 'intensity', 'preset2Id', 'intensity2',
+    'aiLightStrength', 'aiDarkStrength', 'colorSat',
+    'subjectPop', 'skyDrama', 'foregroundAnchor', 'ortonGlow', 'radialLight',
+    'exposure', 'contrast', 'shadowLift', 'highlightRecover',
+    'warmth', 'tint', 'satWarm', 'satCool',
+    'toneBlack', 'toneWhite', 'toneGamma', 'flipH',
+    'fxGlow', 'fxMotionBlur', 'fxMotionAngle', 'fxHdr', 'fxFilm', 'fxGrain', 'fxDream', 'fxGaussian', 'fxDoubleExp',
+    'cropMode', 'zoom', 'angle',
+    'sharpStrength', 'deblurStrength', 'denoise',
+    'fusionMode', 'fusionAmount', 'fusionSourceId', 'fusionLabel',
+    'frameEnabled', 'frameStyle', 'frameTitle', 'stampEnabled'
+  ];
+
+  const editHistory = new Map(); // photo.id -> { stack: [snapshots previos], lastSnap, lastFp, lastChangeAt }
+  let applyingHistory = false;
+
+  function snapshotEditState(photo) {
+    const snap = {};
+    EDIT_HISTORY_KEYS.forEach((k) => { snap[k] = photo[k]; });
+    snap.cropOffsets = Object.assign({}, photo.cropOffsets || {});
+    snap.eraseStrokes = (photo.eraseStrokes || []).slice();
+    snap.hasMask = !!photo.hasMask;
+    return snap;
+  }
+
+  function historyFingerprint(snap) {
+    return JSON.stringify(snap);
+  }
+
+  function resetEditHistoryFor(photo) {
+    if (!photo) return;
+    const snap = snapshotEditState(photo);
+    editHistory.set(photo.id, {
+      stack: [],
+      redoStack: [],
+      lastSnap: snap,
+      lastFp: historyFingerprint(snap),
+      lastChangeAt: 0
+    });
+    updateStageArrows();
+  }
+
+  function pushEditHistory(photo) {
+    if (!photo || applyingHistory) return;
+    const meta = editHistory.get(photo.id);
+    if (!meta) return;
+    const snap = snapshotEditState(photo);
+    const fp = historyFingerprint(snap);
+    if (fp === meta.lastFp) return;
+    const now = Date.now();
+    if (now - meta.lastChangeAt > 700) {
+      // Nueva edición: conserva el estado anterior en la pila y
+      // anula la rama de rehacer (una edición nueva corta el redo).
+      meta.stack.push(meta.lastSnap);
+      if (meta.stack.length > 40) meta.stack.shift();
+      if (meta.redoStack) meta.redoStack.length = 0;
+    }
+    meta.lastSnap = snap;
+    meta.lastFp = fp;
+    meta.lastChangeAt = now;
+    updateStageArrows();
+  }
+
+  function applyEditSnapshot(photo, snap) {
+    if (!photo || !snap) return;
+    EDIT_HISTORY_KEYS.forEach((k) => {
+      if (snap[k] !== undefined) photo[k] = snap[k];
+    });
+    photo.cropOffsets = Object.assign({}, snap.cropOffsets || {});
+    const strokesChanged = JSON.stringify(photo.eraseStrokes || []) !== JSON.stringify(snap.eraseStrokes || []);
+    photo.eraseStrokes = (snap.eraseStrokes || []).slice();
+    if (photo.hasMask !== !!snap.hasMask) {
+      if (snap.hasMask) {
+        photo.hasMask = true;
+        ensureMaskCanvas(photo);
+      } else {
+        photo.hasMask = false;
+        if (photo.maskCanvas) {
+          photo.maskCanvas.width = 0;
+          photo.maskCanvas.height = 0;
+          photo.maskCanvas = null;
+        }
+        if (engine) engine.uploadSharpMask(null, true);
+      }
+    }
+    if (!snap.fusionSourceId && photo.fusionFile) {
+      photo.fusionFile = null;
+      photo.fusionDecodedBlob = null;
+      photo.fusionSourceId = null;
+      photo.fusionLabel = '';
+      if (engine) engine.setFusionSource(null);
+    }
+    if (strokesChanged) {
+      rebuildErasedPreview(photo);
+    }
+  }
+
+  function undoLastEdit() {
+    const photo = photos[activeIndex];
+    const meta = photo && editHistory.get(photo.id);
+    if (!photo || !meta || !meta.stack.length) {
+      showToast('Nada que deshacer');
+      return;
+    }
+    if (!meta.redoStack) meta.redoStack = [];
+    const leaving = meta.lastSnap;
+    const target = meta.stack.pop();
+    applyingHistory = true;
+    try {
+      applyEditSnapshot(photo, target);
+    } finally {
+      applyingHistory = false;
+    }
+    meta.redoStack.push(leaving);
+    meta.lastSnap = snapshotEditState(photo);
+    meta.lastFp = historyFingerprint(meta.lastSnap);
+    meta.lastChangeAt = 0;
+    updateHeaderControls();
+    redrawPreview();
+    refreshSwatchesForActivePhoto();
+    updateStageArrows();
+    showToast('Edición deshecha', 1600);
+  }
+
+  function redoNextEdit() {
+    const photo = photos[activeIndex];
+    const meta = photo && editHistory.get(photo.id);
+    if (!photo || !meta || !meta.redoStack || !meta.redoStack.length) {
+      showToast('Nada que rehacer');
+      return;
+    }
+    const leaving = meta.lastSnap;
+    const target = meta.redoStack.pop();
+    applyingHistory = true;
+    try {
+      applyEditSnapshot(photo, target);
+    } finally {
+      applyingHistory = false;
+    }
+    meta.stack.push(leaving);
+    meta.lastSnap = snapshotEditState(photo);
+    meta.lastFp = historyFingerprint(meta.lastSnap);
+    meta.lastChangeAt = 0;
+    updateHeaderControls();
+    redrawPreview();
+    refreshSwatchesForActivePhoto();
+    updateStageArrows();
+    showToast('Edición rehecha', 1600);
+  }
+
+  function updateStageArrows() {
+    const photo = photos[activeIndex];
+    const meta = photo && editHistory.get(photo.id);
+    if (undoEditBtn) {
+      undoEditBtn.classList.toggle('is-disabled', !meta || !meta.stack.length);
+    }
+    if (redoEditBtn) {
+      redoEditBtn.classList.toggle('is-disabled', !meta || !(meta.redoStack && meta.redoStack.length));
+    }
+  }
+
   function resetCurrentPhotoAdjustments() {
     const photo = photos[activeIndex];
     if (!photo) return;
-    const defPreset = presetById[DEFAULT_PRESET_ID] || PRESETS[0];
-    const sp = (defPreset && defPreset.defaultSpatial) || {};
+    // Reset = foto intacta: sin estilo (NATURAL), sin IA, nada seleccionado.
     photo.presetId = DEFAULT_PRESET_ID;
-    photo.intensity = DEFAULT_INTENSITY;
+    photo.intensity = 0.0;
     photo.preset2Id = null;
     photo.intensity2 = 0.35;
-    photo.aiLightStrength = 1.0;
+    photo.aiLightStrength = 0.0;
     photo.aiDarkStrength = 0.0;
     photo.colorSat = 1.0;
-    photo.subjectPop = sp.subjectPop || 0.0;
-    photo.skyDrama = sp.skyDrama || 0.0;
-    photo.foregroundAnchor = sp.foregroundAnchor || 0.0;
-    photo.ortonGlow = sp.ortonGlow || 0.0;
-    photo.radialLight = sp.radialLight || 0.0;
+    photo.subjectPop = 0.0;
+    photo.skyDrama = 0.0;
+    photo.foregroundAnchor = 0.0;
+    photo.ortonGlow = 0.0;
+    photo.radialLight = 0.0;
+    photo.exposure = 0.0;
+    photo.contrast = 1.0;
+    photo.shadowLift = 0.0;
+    photo.highlightRecover = 0.0;
+    photo.warmth = 0.0;
+    photo.tint = 0.0;
+    photo.satWarm = 1.0;
+    photo.satCool = 1.0;
+    photo.toneBlack = 0.0;
+    photo.toneWhite = 1.0;
+    photo.toneGamma = 1.0;
+    photo.flipH = false;
     photo.fxGlow = 0.0;
     photo.fxMotionBlur = 0.0;
     photo.fxMotionAngle = 0.0;
@@ -2653,6 +3277,7 @@
       redrawPreview();
       refreshSwatchesForActivePhoto();
     }
+    resetEditHistoryFor(photo); // el reset es la nueva línea base (el principio)
     showToast('Ajustes de la foto restaurados', 2000);
   }
 
@@ -2671,20 +3296,111 @@
   addPhotosBtn.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', (e) => handleFilesSelected(e.target.files));
 
-  aiDrawerBtn.addEventListener('click', () => setDrawer('ai'));
+  aiDrawerBtn.addEventListener('click', () => {
+    // El recuadro IA abre las ideas directo (un toque menos);
+    // los ajustes manuales de IA viven en el botón "Ajustes IA %" del panel.
+    editorScreen.classList.remove('is-manual-open');
+    if (manualModeBtn) manualModeBtn.setAttribute('aria-expanded', 'false');
+    if (openDrawer) setDrawer(null);
+    const photo = photos[activeIndex];
+    showAiIdeasPanel(photo);
+    if (photo && window.BlueDotCloudAI && !photo.cloudAiIdeasLoading) {
+      photo.cloudAiIdeasLoading = true;
+      const source = photo.decodedBlob || photo.file;
+      window.BlueDotCloudAI.analyzePhoto(source).then((cloud) => {
+        if (photos[activeIndex] !== photo || !cloud.ideas || !cloud.ideas.length) return;
+        photo.aiProfile.suggestions = cloud.ideas;
+        photo.aiProfile.cloudAiSummary = cloud.summary || '';
+        showAiIdeasPanel(photo);
+      }).catch((err) => {
+        if (navigator.onLine) showToast(`${err.message} Se mantienen las ideas locales.`, 3000);
+      }).finally(() => { photo.cloudAiIdeasLoading = false; });
+    }
+  });
+  if (manualModeBtn) {
+    manualModeBtn.addEventListener('click', () => {
+      const manualOpen = editorScreen.classList.toggle('is-manual-open');
+      manualModeBtn.setAttribute('aria-expanded', manualOpen ? 'true' : 'false');
+      aiDrawerBtn.classList.toggle('is-active', !manualOpen);
+      if (!manualOpen && openDrawer && openDrawer !== 'ai') setDrawer(null);
+      if (manualOpen) hideAiIdeasPanel();
+    });
+  }
   fxDrawerBtn.addEventListener('click', () => setDrawer('fx'));
   cropDrawerBtn.addEventListener('click', () => setDrawer('crop'));
   sharpDrawerBtn.addEventListener('click', () => setDrawer('sharp'));
   blendDrawerBtn.addEventListener('click', () => setDrawer('blend'));
-  fusionDrawerBtn.addEventListener('click', () => setDrawer('fusion'));
+  if (styleDrawerBtn) styleDrawerBtn.addEventListener('click', () => setDrawer('style'));
+  document.querySelectorAll('#editor-screen .drawer-close').forEach((btn) => {
+    btn.addEventListener('click', () => setDrawer(openDrawer));
+  });
+
+  // ---------- Swipe horizontal de la tira de estilos ----------
+  // Táctil: scroll nativo con touch-action: pan-x (con inercia).
+  // Ratón: arrastrar para desplazar; un arrastre no selecciona la tarjeta.
+  if (filmStrip) {
+    let stripDrag = null;
+    let stripSuppressClick = false;
+
+    filmStrip.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== undefined && ev.button !== 0) return;
+      if (ev.pointerType === 'touch') return; // el navegador hace el pan nativo
+      stripDrag = { id: ev.pointerId, x: ev.clientX, scroll: filmStrip.scrollLeft, moved: false };
+    });
+
+    document.addEventListener('pointermove', (ev) => {
+      if (!stripDrag || ev.pointerId !== stripDrag.id) return;
+      const dx = ev.clientX - stripDrag.x;
+      if (Math.abs(dx) > 6) stripDrag.moved = true;
+      if (stripDrag.moved) {
+        filmStrip.scrollLeft = stripDrag.scroll - dx;
+      }
+    });
+
+    const endStripDrag = (ev) => {
+      if (!stripDrag || (ev && ev.pointerId !== stripDrag.id)) return;
+      if (stripDrag.moved) {
+        stripSuppressClick = true;
+        setTimeout(() => { stripSuppressClick = false; }, 180);
+      }
+      stripDrag = null;
+    };
+    document.addEventListener('pointerup', endStripDrag);
+    document.addEventListener('pointercancel', () => { stripDrag = null; });
+
+    filmStrip.addEventListener('click', (ev) => {
+      if (stripSuppressClick) {
+        ev.stopPropagation();
+        ev.preventDefault();
+      }
+    }, true);
+  }
+  if (styleNoneBtn) {
+    styleNoneBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      if (!photo) return;
+      photo.intensity = 0.0;
+      updateHeaderControls();
+      redrawPreview();
+      showToast('Estilo quitado — foto natural');
+    });
+  }
 
   applyAllBtn.addEventListener('click', applyToAllPhotos);
   if (photoResetBtn) photoResetBtn.addEventListener('click', resetCurrentPhotoAdjustments);
+  if (undoEditBtn) undoEditBtn.addEventListener('click', undoLastEdit);
+  if (redoEditBtn) redoEditBtn.addEventListener('click', redoNextEdit);
   shareBtn.addEventListener('click', exportCurrentPhoto);
   shareAllBtn.addEventListener('click', exportAllPhotos);
 
   // AI & Color drawer controls
-  aiAutoBtn.addEventListener('click', applySmartAutoRecipe);
+  // IA Auto: aplica la receta y abre el panel de opciones IA
+  // (ideas opcionales para comparar con un click).
+  aiAutoBtn.addEventListener('click', () => {
+    applySmartAutoRecipe();
+    if (openDrawer) setDrawer(null);
+    showAiIdeasPanel(photos[activeIndex], 'auto');
+  });
   aiLightBtn.addEventListener('click', toggleAILight);
   aiDarkBtn.addEventListener('click', toggleAIDark);
   aiOffBtn.addEventListener('click', turnAIOff);
@@ -2864,6 +3580,7 @@
   ratioOrigBtn.addEventListener('click', () => setCropRatio('original'));
   ratio45Btn.addEventListener('click', () => setCropRatio('4:5'));
   ratio54Btn.addEventListener('click', () => setCropRatio('5:4'));
+  ratio916Btn.addEventListener('click', () => setCropRatio('9:16'));
   cropResetBtn.addEventListener('click', resetCropTransform);
   exportSocialBtn.addEventListener('click', () => setExportProfile('social'));
   exportOrigBtn.addEventListener('click', () => setExportProfile('original'));
@@ -3029,6 +3746,75 @@
     });
   }
 
+  if (layerAddPaintBtn) {
+    layerAddPaintBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      if (!photo || !window.BlueDotLayers) return;
+      const layer = createPaintLayerForPhoto(photo);
+      if (layer) {
+        paintBrushActive = true;
+        layerMaskBrushActive = false;
+        updateHeaderControls();
+        showToast('Pinta con el dedo sobre la foto ✏️', 2200);
+      }
+    });
+  }
+
+  if (paintBrushBtn) {
+    paintBrushBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      const layer = getActivePaintLayer(photo);
+      if (!layer) {
+        showToast('Crea una capa de pintura primero (+ Pintura)');
+        return;
+      }
+      paintBrushActive = !paintBrushActive;
+      if (paintBrushActive) layerMaskBrushActive = false;
+      updateHeaderControls();
+      showToast(paintBrushActive ? 'Pinta con el dedo sobre la foto ✏️' : 'Brocha desactivada');
+    });
+  }
+
+  if (paintColorInput) {
+    paintColorInput.addEventListener('input', () => {
+      paintColor = paintColorInput.value || '#F7A263';
+    });
+  }
+
+  if (paintSizeSlider && paintSizeVal) {
+    paintSizeSlider.addEventListener('input', () => {
+      paintSize = parseInt(paintSizeSlider.value, 10) || 14;
+      paintSizeVal.textContent = String(paintSize);
+    });
+  }
+
+  if (paintUndoBtn) {
+    paintUndoBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      const layer = getActivePaintLayer(photo);
+      if (!layer) return;
+      if (layer.paintStrokes && layer.paintStrokes.length) {
+        layer.paintStrokes.pop();
+        replayPaintStrokes(layer);
+        redrawPreview();
+      } else {
+        showToast('Nada que deshacer');
+      }
+    });
+  }
+
+  if (paintClearBtn) {
+    paintClearBtn.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      const layer = getActivePaintLayer(photo);
+      if (!layer || !layer.imageEl) return;
+      layer.paintStrokes = [];
+      const ctx = layer.imageEl.getContext('2d');
+      ctx.clearRect(0, 0, layer.imageEl.width, layer.imageEl.height);
+      redrawPreview();
+    });
+  }
+
   if (layerDupBtn) {
     layerDupBtn.addEventListener('click', () => {
       const photo = photos[activeIndex];
@@ -3038,7 +3824,15 @@
       const cur = layers[photo.activeLayerIndex];
       if (!cur) return;
       const dup = window.BlueDotLayers.duplicateLayer(cur, `${cur.name} copia`);
-      if (cur.type === 'image' && cur.imageEl) {
+      if (cur.isPaint && cur.imageEl) {
+        const clone = document.createElement('canvas');
+        clone.width = cur.imageEl.width;
+        clone.height = cur.imageEl.height;
+        clone.getContext('2d').drawImage(cur.imageEl, 0, 0);
+        dup.isPaint = true;
+        dup.imageEl = clone;
+        dup.paintStrokes = (cur.paintStrokes || []).slice();
+      } else if (cur.type === 'image' && cur.imageEl) {
         dup.imageEl = cur.imageEl;
       }
       layers.splice(photo.activeLayerIndex + 1, 0, dup);
@@ -3127,6 +3921,7 @@
     layerMaskPaintBtn.addEventListener('click', () => {
       layerMaskBrushActive = !layerMaskBrushActive;
       if (layerMaskBrushActive) {
+        paintBrushActive = false;
         showToast('Pinta sobre la foto para revelar esta capa', 2200);
       }
       updateHeaderControls();
@@ -3214,7 +4009,7 @@
   }
 
   if (frameToggleBtn) frameToggleBtn.addEventListener('click', toggleEditorialFrame);
-  if (quickFrameBtn) quickFrameBtn.addEventListener('click', toggleEditorialFrame);
+  if (quickFrameBtn) quickFrameBtn.addEventListener('click', () => setDrawer('frame'));
   if (stampToggleBtn) stampToggleBtn.addEventListener('click', toggleBlueDotStamp);
 
   if (frameIvoryBtn) {
@@ -3477,8 +4272,8 @@
     ftpWatchBtn.classList.toggle('is-watching', watching);
     ftpWatchDot.classList.toggle('is-hidden', !watching);
     ftpWatchLabel.textContent = watching
-      ? `Vigilando FTP: ${ftpWatchDirHandle.name}`
-      : 'Carpeta automática';
+      ? `Recibiendo: ${ftpWatchDirHandle.name}`
+      : 'Recibir de la cámara (FTP)';
   }
 
   function stopFtpWatcher(silent) {

@@ -214,10 +214,11 @@
     'solar-halo':     { clarity: 0.27, rolloff: 0.82 }
   };
 
-  // Strictly 'original', '4:5' (Vertical), and '5:4' (Horizontal)
+  // Strictly 'original', '4:5' (Vertical), '5:4' (Horizontal), '9:16' (Story)
   const CROP_RATIOS = {
     '4:5': 4.0 / 5.0,
-    '5:4': 5.0 / 4.0
+    '5:4': 5.0 / 4.0,
+    '9:16': 9.0 / 16.0
   };
 
   // ---------- Scalar Helpers ----------
@@ -846,6 +847,21 @@
     // BlueDot v13 tone shaping: tile-safe local clarity + global highlight shoulder
     uniform float u_localClarity;
     uniform float u_highlightRolloff;
+
+    // Manual tone: exposición/contraste, sombras/altas luces, WB, HSL selectivo,
+    // curvas (punto negro/blanco/gamma) y espejo horizontal
+    uniform float u_exposure;
+    uniform float u_contrast;
+    uniform float u_shadowLift;
+    uniform float u_highlightRecover;
+    uniform float u_warmth;
+    uniform float u_tint;
+    uniform float u_satWarm;
+    uniform float u_satCool;
+    uniform float u_toneBlack;
+    uniform float u_toneWhite;
+    uniform float u_toneGamma;
+    uniform float u_flipH;
 
     varying vec2 v_texCoord;
 
@@ -1764,8 +1780,53 @@
       return clamp(mix(vec3(bw), col, vibrance), 0.0, 1.0);
     }
 
+    vec3 applyManualTone(vec3 c) {
+      if (abs(u_exposure) > 0.001) {
+        c = clamp(c * pow(2.0, u_exposure), 0.0, 1.0);
+      }
+      if (abs(u_contrast - 1.0) > 0.001) {
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        c = clamp(mix(vec3(l), c, u_contrast), 0.0, 1.0);
+      }
+      if (u_shadowLift > 0.001 || u_highlightRecover > 0.001) {
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        if (u_shadowLift > 0.001) {
+          c = clamp(c + vec3(u_shadowLift * 0.35 * pow(1.0 - l, 2.0)), 0.0, 1.0);
+        }
+        if (u_highlightRecover > 0.001) {
+          float rec = u_highlightRecover * 0.25 * smoothstep(0.7, 1.0, l);
+          c = clamp(c - vec3(rec), 0.0, 1.0);
+        }
+      }
+      if (abs(u_warmth) > 0.001) {
+        c.r = clamp(c.r + u_warmth * 0.07, 0.0, 1.0);
+        c.b = clamp(c.b - u_warmth * 0.07, 0.0, 1.0);
+      }
+      if (abs(u_tint) > 0.001) {
+        c.r = clamp(c.r + u_tint * 0.03, 0.0, 1.0);
+        c.g = clamp(c.g - u_tint * 0.05, 0.0, 1.0);
+        c.b = clamp(c.b + u_tint * 0.03, 0.0, 1.0);
+      }
+      if (abs(u_satWarm - 1.0) > 0.001 || abs(u_satCool - 1.0) > 0.001) {
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        vec3 gray = vec3(l);
+        float warm = clamp((c.r - c.b) * 3.0, 0.0, 1.0);
+        vec3 satW = clamp(mix(gray, c, u_satWarm), 0.0, 1.0);
+        vec3 satC = clamp(mix(gray, c, u_satCool), 0.0, 1.0);
+        c = mix(satC, satW, warm);
+      }
+      if (abs(u_toneBlack) > 0.0005 || abs(u_toneWhite - 1.0) > 0.001 || abs(u_toneGamma - 1.0) > 0.001) {
+        vec3 g = pow(clamp(c, 0.0, 1.0), vec3(1.0 / max(u_toneGamma, 0.2)));
+        c = clamp(mix(vec3(u_toneBlack), vec3(u_toneWhite), g), 0.0, 1.0);
+      }
+      return c;
+    }
+
     void main() {
       vec2 d = v_texCoord - 0.5;
+      if (u_flipH > 0.5) {
+        d.x = -d.x; // Espejo horizontal (es seguro también en exportación por tiles)
+      }
       vec2 imgUV = clamp(u_uvCenter + d.x * u_uvAxisX + d.y * u_uvAxisY, 0.0, 1.0);
       vec2 fullUV = clamp(u_fullUvCenter + d.x * u_fullUvAxisX + d.y * u_fullUvAxisY, 0.0, 1.0);
 
@@ -1913,6 +1974,19 @@
         graded = mix(graded, vec3(0.92, 0.74, 0.42), paintedMask * u_showMaskTint * 0.48);
       }
 
+      // Manual tone: exposición/contraste, sombras/altas luces, WB, HSL
+      // selectivo, curvas (punto negro/blanco/gamma) y espejo horizontal
+      bool manualToneActive =
+        abs(u_exposure) > 0.001 || abs(u_contrast - 1.0) > 0.001 ||
+        u_shadowLift > 0.001 || u_highlightRecover > 0.001 ||
+        abs(u_warmth) > 0.001 || abs(u_tint) > 0.001 ||
+        abs(u_satWarm - 1.0) > 0.001 || abs(u_satCool - 1.0) > 0.001 ||
+        abs(u_toneBlack) > 0.0005 || abs(u_toneWhite - 1.0) > 0.001 ||
+        abs(u_toneGamma - 1.0) > 0.001;
+      if (manualToneActive) {
+        graded = applyManualTone(graded);
+      }
+
       gl_FragColor = vec4(graded, 1.0);
     }
   `;
@@ -2043,7 +2117,19 @@
       fxGaussian: gl.getUniformLocation(program, 'u_fxGaussian'),
       fxDoubleExp: gl.getUniformLocation(program, 'u_fxDoubleExp'),
       localClarity: gl.getUniformLocation(program, 'u_localClarity'),
-      highlightRolloff: gl.getUniformLocation(program, 'u_highlightRolloff')
+      highlightRolloff: gl.getUniformLocation(program, 'u_highlightRolloff'),
+      exposure: gl.getUniformLocation(program, 'u_exposure'),
+      contrast: gl.getUniformLocation(program, 'u_contrast'),
+      shadowLift: gl.getUniformLocation(program, 'u_shadowLift'),
+      highlightRecover: gl.getUniformLocation(program, 'u_highlightRecover'),
+      warmth: gl.getUniformLocation(program, 'u_warmth'),
+      tint: gl.getUniformLocation(program, 'u_tint'),
+      satWarm: gl.getUniformLocation(program, 'u_satWarm'),
+      satCool: gl.getUniformLocation(program, 'u_satCool'),
+      toneBlack: gl.getUniformLocation(program, 'u_toneBlack'),
+      toneWhite: gl.getUniformLocation(program, 'u_toneWhite'),
+      toneGamma: gl.getUniformLocation(program, 'u_toneGamma'),
+      flipH: gl.getUniformLocation(program, 'u_flipH')
     };
 
     gl.uniform1i(uniforms.image, 0);
@@ -2249,10 +2335,29 @@
     };
   }
 
+  function applyManualToneUniforms(pipe, opts) {
+    const t = opts || {};
+    const gl = pipe.gl;
+    const u = pipe.uniforms;
+    gl.uniform1f(u.exposure, typeof t.exposure === 'number' ? t.exposure : 0.0);
+    gl.uniform1f(u.contrast, typeof t.contrast === 'number' ? t.contrast : 1.0);
+    gl.uniform1f(u.shadowLift, typeof t.shadowLift === 'number' ? t.shadowLift : 0.0);
+    gl.uniform1f(u.highlightRecover, typeof t.highlightRecover === 'number' ? t.highlightRecover : 0.0);
+    gl.uniform1f(u.warmth, typeof t.warmth === 'number' ? t.warmth : 0.0);
+    gl.uniform1f(u.tint, typeof t.tint === 'number' ? t.tint : 0.0);
+    gl.uniform1f(u.satWarm, typeof t.satWarm === 'number' ? t.satWarm : 1.0);
+    gl.uniform1f(u.satCool, typeof t.satCool === 'number' ? t.satCool : 1.0);
+    gl.uniform1f(u.toneBlack, typeof t.toneBlack === 'number' ? t.toneBlack : 0.0);
+    gl.uniform1f(u.toneWhite, typeof t.toneWhite === 'number' ? t.toneWhite : 1.0);
+    gl.uniform1f(u.toneGamma, typeof t.toneGamma === 'number' ? t.toneGamma : 1.0);
+    gl.uniform1f(u.flipH, t.flipH ? 1.0 : 0.0);
+  }
+
   function applyLookUniforms(pipe, preset, preset2, intensity2, opts, aiProfile, aiLightStrength, aiDarkStrength) {
     const look = resolveV13Look(preset, preset2, intensity2, opts, aiProfile, aiLightStrength, aiDarkStrength);
     pipe.gl.uniform1f(pipe.uniforms.localClarity, look.clarity);
     pipe.gl.uniform1f(pipe.uniforms.highlightRolloff, look.rolloff);
+    applyManualToneUniforms(pipe, opts);
     return look;
   }
 

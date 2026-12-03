@@ -339,23 +339,28 @@ def check_editor_ui() -> None:
     else:
         fail("film strip header")
 
-    if html.find('class="film-strip-wrap"') < html.find('id="quick-controls"'):
-        ok("styles strip sits above the lower console")
+    style_drawer = re.search(r'<section id="style-drawer".*?</section>', html, re.S)
+    if (style_drawer
+            and html.find('id="style-drawer"') < html.find('id="quick-controls"')
+            and 'id="film-strip"' in style_drawer.group(0)):
+        ok("styles strip sits inside Estilos, above the lower console")
     else:
         fail("styles strip order above console")
 
     console = re.search(r'<section id="quick-controls" class="tool-rail".*?</section>', html, re.S)
     if console:
         block = console.group(0)
-        if block.count('class="pill-btn quick-tool') == 7:
-            ok("tool rail shows all 7 editing tools")
+        if block.count('class="pill-btn quick-tool') == 8:
+            ok("tool rail shows editing tools plus Manual mode")
         else:
             fail("tool rail tiles", str(block.count('class="pill-btn quick-tool')))
     else:
         fail("tool rail markup")
 
-    if console and console.group(0).count('aria-expanded="false"') == 7 and 'aria-controls="ai-drawer"' in console.group(0):
-        ok("tool rail controls disclose their expandable panels")
+    if (console and console.group(0).count('aria-expanded="false"') == 8
+            and console.group(0).count('aria-controls=') == 7
+            and 'aria-controls="ai-drawer"' in console.group(0)):
+        ok("tool rail panels and Manual mode expose their states")
     else:
         fail("tool rail accessible panel controls")
 
