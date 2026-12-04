@@ -77,6 +77,20 @@
   const vidQualityBtn      = document.getElementById('vid-quality-btn');
   const vidIntensitySlider = document.getElementById('vid-intensity-slider');
   const vidIntensityVal    = document.getElementById('vid-intensity-val');
+  const vidExposureSlider  = document.getElementById('vid-exposure-slider');
+  const vidExposureVal     = document.getElementById('vid-exposure-val');
+  const vidContrastSlider = document.getElementById('vid-contrast-slider');
+  const vidContrastVal    = document.getElementById('vid-contrast-val');
+  const vidShadowSlider   = document.getElementById('vid-shadow-slider');
+  const vidShadowVal      = document.getElementById('vid-shadow-val');
+  const vidHighlightSlider = document.getElementById('vid-highlight-slider');
+  const vidHighlightVal    = document.getElementById('vid-highlight-val');
+  const vidWarmthSlider   = document.getElementById('vid-warmth-slider');
+  const vidWarmthVal      = document.getElementById('vid-warmth-val');
+  const vidTintSlider     = document.getElementById('vid-tint-slider');
+  const vidTintVal        = document.getElementById('vid-tint-val');
+  const vidSaturationSlider = document.getElementById('vid-saturation-slider');
+  const vidSaturationVal    = document.getElementById('vid-saturation-val');
   const vidAngleSlider     = document.getElementById('vid-angle-slider');
   const vidAngleVal        = document.getElementById('vid-angle-val');
   const vidZoomSlider      = document.getElementById('vid-zoom-slider');
@@ -216,6 +230,13 @@
       rotateDeg: 0,
       angle: 0.0,
       intensity: 1.0,
+      exposure: 0.0,
+      contrast: 1.0,
+      shadowLift: 0.0,
+      highlightRecover: 0.0,
+      warmth: 0.0,
+      tint: 0.0,
+      colorSat: 1.0,
       aiAutoEnabled: false,
       aiProfile: null,
       cloudAiIdeas: [],
@@ -301,7 +322,14 @@
       camProfile: prof.id,
       rotateDeg: clip.rotateDeg || 0,
       aiAutoEnabled: clip.aiAutoEnabled,
-      aiProfile: clip.aiProfile
+      aiProfile: clip.aiProfile,
+      exposure: clip.exposure,
+      contrast: clip.contrast,
+      shadowLift: clip.shadowLift,
+      highlightRecover: clip.highlightRecover,
+      warmth: clip.warmth,
+      tint: clip.tint,
+      colorSat: clip.colorSat
     });
     const cards = videoFilmStrip.querySelectorAll('.film-card');
     cards.forEach((card) => {
@@ -359,6 +387,13 @@
       angle: clip.angle,
       ibisEnabled: clip.ibisEnabled,
       intensity: clip.intensity,
+      exposure: clip.exposure,
+      contrast: clip.contrast,
+      shadowLift: clip.shadowLift,
+      highlightRecover: clip.highlightRecover,
+      warmth: clip.warmth,
+      tint: clip.tint,
+      colorSat: clip.colorSat,
       compareOriginal: isComparing,
       aiAutoEnabled: clip.aiAutoEnabled,
       aiProfile: clip.aiProfile,
@@ -451,6 +486,22 @@
     const pct = Math.round((clip.intensity || 0) * 100);
     vidIntensitySlider.value = String(pct);
     vidIntensityVal.textContent = `${pct}%`;
+
+    const toneControls = [
+      [vidExposureSlider, vidExposureVal, clip.exposure, 100, (v) => `${v.toFixed(1)} EV`, 0],
+      [vidContrastSlider, vidContrastVal, clip.contrast, 100, (v) => `${Math.round(v * 100)}%`, 1],
+      [vidShadowSlider, vidShadowVal, clip.shadowLift, 100, (v) => `${Math.round(v * 100)}%`, 0],
+      [vidHighlightSlider, vidHighlightVal, clip.highlightRecover, 100, (v) => `${Math.round(v * 100)}%`, 0],
+      [vidWarmthSlider, vidWarmthVal, clip.warmth, 100, (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`, 0],
+      [vidTintSlider, vidTintVal, clip.tint, 100, (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`, 0],
+      [vidSaturationSlider, vidSaturationVal, clip.colorSat, 100, (v) => `${Math.round(v * 100)}%`, 1]
+    ];
+    toneControls.forEach(([slider, value, current, scale, format, fallback]) => {
+      if (!slider || !value) return;
+      const toneValue = typeof current === 'number' ? current : fallback;
+      slider.value = String(Math.round(toneValue * scale));
+      value.textContent = format(toneValue);
+    });
 
     const angle = Math.round(clip.angle || 0);
     vidAngleSlider.value = String(angle);
@@ -952,6 +1003,7 @@
     clip.subjectPop = boundedIdeaValue(idea, 'subjectPop', clip.subjectPop || 0);
     clip.skyDrama = boundedIdeaValue(idea, 'skyDrama', clip.skyDrama || 0);
     clip.ortonGlow = boundedIdeaValue(idea, 'ortonGlow', clip.ortonGlow || 0);
+    clip.ortonGlow = Math.max(clip.ortonGlow, boundedIdeaValue(idea, 'fxGlow', 0) * 0.6);
     clip.fxHdr = boundedIdeaValue(idea, 'fxHdr', clip.fxHdr || 0);
     clip.fxDream = boundedIdeaValue(idea, 'fxDream', clip.fxDream || 0);
     clip.cloudAiIdeaIndex = index;
@@ -1082,6 +1134,26 @@
     renderCurrentVideoFrame();
   });
 
+  const VIDEO_TONE_CONTROLS = [
+    [vidExposureSlider, vidExposureVal, 'exposure', 100, (v) => `${v.toFixed(1)} EV`],
+    [vidContrastSlider, vidContrastVal, 'contrast', 100, (v) => `${Math.round(v * 100)}%`],
+    [vidShadowSlider, vidShadowVal, 'shadowLift', 100, (v) => `${Math.round(v * 100)}%`],
+    [vidHighlightSlider, vidHighlightVal, 'highlightRecover', 100, (v) => `${Math.round(v * 100)}%`],
+    [vidWarmthSlider, vidWarmthVal, 'warmth', 100, (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`],
+    [vidTintSlider, vidTintVal, 'tint', 100, (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`],
+    [vidSaturationSlider, vidSaturationVal, 'colorSat', 100, (v) => `${Math.round(v * 100)}%`]
+  ];
+  VIDEO_TONE_CONTROLS.forEach(([slider, value, key, scale, format]) => {
+    if (!slider) return;
+    slider.addEventListener('input', () => {
+      const clip = clips[activeClipIdx];
+      if (!clip) return;
+      clip[key] = (parseFloat(slider.value) || 0) / scale;
+      if (value) value.textContent = format(clip[key]);
+      renderCurrentVideoFrame();
+    });
+  });
+
   vidAngleSlider.addEventListener('input', () => {
     const clip = clips[activeClipIdx];
     if (!clip) return;
@@ -1174,6 +1246,13 @@
           angle: clip.angle,
           ibisEnabled: clip.ibisEnabled,
           intensity: clip.intensity,
+          exposure: clip.exposure,
+          contrast: clip.contrast,
+          shadowLift: clip.shadowLift,
+          highlightRecover: clip.highlightRecover,
+          warmth: clip.warmth,
+          tint: clip.tint,
+          colorSat: clip.colorSat,
           aiAutoEnabled: clip.aiAutoEnabled,
           aiProfile: clip.aiProfile,
           subjectPop: clip.subjectPop,

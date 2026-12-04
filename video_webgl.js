@@ -378,6 +378,15 @@
     uniform float u_intensity;
     uniform float u_compareOriginal;
 
+    // Shared manual color controls (photo/video tonal parity)
+    uniform float u_manualExposure;
+    uniform float u_manualContrast;
+    uniform float u_manualShadow;
+    uniform float u_manualHighlight;
+    uniform float u_manualWarmth;
+    uniform float u_manualTint;
+    uniform float u_manualSaturation;
+
     // IA Auto Balance
     uniform float u_autoEnabled;
     uniform float u_autoExp;
@@ -495,6 +504,28 @@
         c = clamp(c * (1.0 - u_autoHi * 0.22 * hiMask), 0.0, 1.0);
       }
       return c;
+    }
+
+    vec3 applyVideoManualTone(vec3 rgb) {
+      vec3 lin = pow(max(rgb, vec3(0.0)), vec3(2.2));
+      lin *= pow(2.0, u_manualExposure);
+      vec3 c = clamp(pow(max(lin, vec3(0.0)), vec3(1.0 / 2.2)), 0.0, 1.0);
+
+      float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(lum), c, u_manualContrast);
+      float shadows = pow(1.0 - clamp(lum, 0.0, 1.0), 2.0);
+      c += vec3(u_manualShadow * 0.22 * shadows);
+      float highlights = smoothstep(0.58, 1.0, lum);
+      c -= vec3(u_manualHighlight * 0.16 * highlights);
+
+      c.r += u_manualWarmth * 0.065;
+      c.b -= u_manualWarmth * 0.065;
+      c.r -= u_manualTint * 0.018;
+      c.g += u_manualTint * 0.045;
+      c.b -= u_manualTint * 0.018;
+      float adjustedLum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(adjustedLum), c, u_manualSaturation);
+      return clamp(c, 0.0, 1.0);
     }
 
     vec3 sampleLUTSlice(vec3 c, float sliceIdx) {
@@ -675,6 +706,7 @@
       // 3. 3D LUT 64^3 Grading
       vec3 lutCol = sampleLUT64(baseCol);
       vec3 graded = mix(baseCol, lutCol, clamp(u_intensity, 0.0, 1.0));
+      graded = applyVideoManualTone(graded);
 
       // 4. Spatial Masks (Subject Pop, Sky Drama, Orton, Radial Light) + HDR / Dream Glow
       graded = applySpatialMasks(graded, v_texCoord, frameUV);
@@ -827,6 +859,13 @@
         camProfile:       gl.getUniformLocation(program, 'u_camProfile'),
         intensity:        gl.getUniformLocation(program, 'u_intensity'),
         compareOriginal:  gl.getUniformLocation(program, 'u_compareOriginal'),
+        manualExposure:   gl.getUniformLocation(program, 'u_manualExposure'),
+        manualContrast:   gl.getUniformLocation(program, 'u_manualContrast'),
+        manualShadow:     gl.getUniformLocation(program, 'u_manualShadow'),
+        manualHighlight:  gl.getUniformLocation(program, 'u_manualHighlight'),
+        manualWarmth:     gl.getUniformLocation(program, 'u_manualWarmth'),
+        manualTint:       gl.getUniformLocation(program, 'u_manualTint'),
+        manualSaturation: gl.getUniformLocation(program, 'u_manualSaturation'),
         autoEnabled:      gl.getUniformLocation(program, 'u_autoEnabled'),
         autoExp:          gl.getUniformLocation(program, 'u_autoExp'),
         autoShadow:       gl.getUniformLocation(program, 'u_autoShadow'),
@@ -1060,6 +1099,13 @@
       const intensity = typeof options.intensity === 'number' ? clamp(options.intensity, 0.0, 1.0) : 1.0;
       gl.uniform1f(this.uniforms.intensity, intensity);
       gl.uniform1f(this.uniforms.compareOriginal, options.compareOriginal ? 1.0 : 0.0);
+      gl.uniform1f(this.uniforms.manualExposure, clamp(typeof options.exposure === 'number' ? options.exposure : 0.0, -2.0, 2.0));
+      gl.uniform1f(this.uniforms.manualContrast, clamp(typeof options.contrast === 'number' ? options.contrast : 1.0, 0.6, 1.5));
+      gl.uniform1f(this.uniforms.manualShadow, clamp(typeof options.shadowLift === 'number' ? options.shadowLift : 0.0, 0.0, 1.0));
+      gl.uniform1f(this.uniforms.manualHighlight, clamp(typeof options.highlightRecover === 'number' ? options.highlightRecover : 0.0, 0.0, 1.0));
+      gl.uniform1f(this.uniforms.manualWarmth, clamp(typeof options.warmth === 'number' ? options.warmth : 0.0, -1.0, 1.0));
+      gl.uniform1f(this.uniforms.manualTint, clamp(typeof options.tint === 'number' ? options.tint : 0.0, -1.0, 1.0));
+      gl.uniform1f(this.uniforms.manualSaturation, clamp(typeof options.colorSat === 'number' ? options.colorSat : 1.0, 0.0, 1.8));
 
       const aiOn = !!options.aiAutoEnabled;
       const aiData = options.aiProfile || { exposure: 0.08, shadowLift: 0.25, hiRec: 0.28, wb: [1.0, 1.0, 1.0] };
@@ -1142,6 +1188,13 @@
             zoom: 1.0,
             rotateDeg: rotDeg,
             angle: 0.0,
+            exposure: (baseOpts && baseOpts.exposure) || 0.0,
+            contrast: typeof (baseOpts && baseOpts.contrast) === 'number' ? baseOpts.contrast : 1.0,
+            shadowLift: (baseOpts && baseOpts.shadowLift) || 0.0,
+            highlightRecover: (baseOpts && baseOpts.highlightRecover) || 0.0,
+            warmth: (baseOpts && baseOpts.warmth) || 0.0,
+            tint: (baseOpts && baseOpts.tint) || 0.0,
+            colorSat: typeof (baseOpts && baseOpts.colorSat) === 'number' ? baseOpts.colorSat : 1.0,
             ibisEnabled: false,
             intensity: 1.0,
             aiAutoEnabled: !!(baseOpts && baseOpts.aiAutoEnabled),

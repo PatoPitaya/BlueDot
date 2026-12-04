@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#0A130F">
+  <meta name="theme-color" content="#F3F0E9">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="BlueDot">
   <meta name="description" content="BlueDot: editor móvil de fotos y vídeo.">
   <title>BlueDot</title>
@@ -24,37 +24,45 @@
 
   <!-- PANTALLA INICIAL -->
   <main id="welcome-screen" class="screen screen--welcome">
-    <div class="space-scene" aria-hidden="true"></div>
+    <div class="space-scene" aria-hidden="true">
+      <svg class="welcome-orbit" viewBox="0 0 390 170" preserveAspectRatio="none" focusable="false">
+        <defs>
+          <linearGradient id="welcome-orbit-gradient" gradientUnits="userSpaceOnUse" x1="10" y1="85" x2="380" y2="85">
+            <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.08"></stop>
+            <stop offset="0.22" stop-color="#FFFFFF" stop-opacity="0.48"></stop>
+            <stop offset="0.52" stop-color="#FFFDF6" stop-opacity="0.7"></stop>
+            <stop offset="0.78" stop-color="#F5F6F0" stop-opacity="0.45"></stop>
+            <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.02"></stop>
+          </linearGradient>
+          <linearGradient id="welcome-orbit-flare" gradientUnits="userSpaceOnUse" x1="358" y1="75" x2="360" y2="96">
+            <stop offset="0" stop-color="#FFF9EA" stop-opacity="0.2"></stop>
+            <stop offset="0.42" stop-color="#FFF5DD" stop-opacity="0.9"></stop>
+            <stop offset="0.72" stop-color="#FFB16E" stop-opacity="0.98"></stop>
+            <stop offset="1" stop-color="#F5823F" stop-opacity="0.55"></stop>
+          </linearGradient>
+          <filter id="welcome-orbit-flare-glow" x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="2.1"></feGaussianBlur>
+          </filter>
+        </defs>
+        <g class="welcome-orbit-track">
+          <ellipse cx="195" cy="85" rx="167" ry="66" fill="none" stroke="url(#welcome-orbit-gradient)" stroke-width="1.05"></ellipse>
+          <path d="M 358 75 C 362 80 362 90 358 96" fill="none" stroke="url(#welcome-orbit-flare)" stroke-width="5" stroke-linecap="round" opacity="0.58" filter="url(#welcome-orbit-flare-glow)"></path>
+          <path d="M 358 75 C 362 80 362 90 358 96" fill="none" stroke="url(#welcome-orbit-flare)" stroke-width="1.35" stroke-linecap="round"></path>
+        </g>
+      </svg>
+    </div>
+    <button class="language-toggle" type="button" data-language-toggle aria-label="Cambiar a English" title="Cambiar idioma">
+      <span data-language-code data-no-translate>ES</span>
+    </button>
 
     <section class="welcome-center">
       <div class="brand-lockup">
-        <svg class="brand-orbits" viewBox="-140 -50 280 100" aria-hidden="true">
-          <defs>
-            <linearGradient id="brand-comet-tail" gradientUnits="userSpaceOnUse" x1="70" y1="-21" x2="-78" y2="-58">
-              <stop offset="0" stop-color="rgba(255, 214, 160, 0.9)"></stop>
-              <stop offset="0.4" stop-color="rgba(247, 162, 99, 0.45)"></stop>
-              <stop offset="1" stop-color="rgba(247, 162, 99, 0)"></stop>
-            </linearGradient>
-            <radialGradient id="brand-comet-head">
-              <stop offset="0" stop-color="#FFFDF5"></stop>
-              <stop offset="0.35" stop-color="#FFE9C4"></stop>
-              <stop offset="0.7" stop-color="rgba(255, 195, 133, 0.85)"></stop>
-              <stop offset="1" stop-color="rgba(255, 195, 133, 0)"></stop>
-            </radialGradient>
-          </defs>
-          <g class="brand-orbit-rings" transform="rotate(-17)">
-            <ellipse class="brand-orbit-ring" cx="0" cy="0" rx="70" ry="24"></ellipse>
-            <ellipse class="brand-orbit-ring brand-orbit-ring--mid" cx="0" cy="0" rx="104" ry="36"></ellipse>
-            <ellipse class="brand-orbit-ring brand-orbit-ring--outer" cx="0" cy="0" rx="140" ry="48"></ellipse>
-          </g>
-          <g class="brand-comet">
-            <path class="brand-comet-tail" fill="url(#brand-comet-tail)" d="M -78.02 -57.92 L 69.87 -20.47 L 70.13 -21.53 L -77.98 -58.08 Z"></path>
-            <circle class="brand-comet-head" cx="70" cy="-21" r="1.6" fill="url(#brand-comet-head)"></circle>
-          </g>
-        </svg>
-        <span class="brand-dot" aria-hidden="true"></span>
-        <h1 class="brand-title">BlueDot</h1>
+        <div class="brand-title-row">
+          <h1 class="brand-title">BlueDot</h1>
+          <span class="brand-dot" aria-hidden="true"></span>
+        </div>
         <p class="brand-sub">EDIT · CREATE · SHARE</p>
+        <p class="welcome-promise">Tu historia en un instante.</p>
       </div>
 
       <div class="welcome-actions">
@@ -64,7 +72,7 @@
             <circle cx="12" cy="12" r="3.2"></circle>
             <path d="M8.5 5l1.2-1.8h4.6L15.5 5"></path>
           </svg>
-          <span>Editar Fotos</span>
+          <span>Foto</span>
         </button>
 
         <button id="choose-videos-btn" class="btn-hero btn-hero--video" type="button">
@@ -73,16 +81,16 @@
             <path d="M16 10l5-3v10l-5-3z"></path>
             <circle cx="7" cy="10" r="1" fill="currentColor" stroke="none"></circle>
           </svg>
-          <span>Editar Vídeos</span>
+          <span>Vídeo</span>
         </button>
 
-        <button id="ftp-watch-btn" class="btn-ftp-watch" type="button">
+        <button id="ftp-watch-btn" class="btn-ftp-watch" type="button" title="Importar fotos nuevas desde la carpeta que recibe las transferencias FTP" aria-label="Vigilar carpeta de cámara e importar las fotos nuevas">
           <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
             <path d="M12 11v4"></path>
             <path d="M9.5 13.5L12 16l2.5-2.5"></path>
           </svg>
-          <span id="ftp-watch-label">Recibir de la cámara (FTP)</span>
+          <span id="ftp-watch-label">Desde cámara</span>
           <span id="ftp-watch-dot" class="ftp-watch-dot is-hidden" aria-hidden="true"></span>
         </button>
       </div>
@@ -113,6 +121,7 @@
       </div>
 
       <div class="top-actions">
+        <button class="language-toggle" type="button" data-language-toggle aria-label="Cambiar a English" title="Cambiar idioma"><span data-language-code data-no-translate>ES</span></button>
         <button id="apply-all-btn" class="pill-btn pill-btn--accent is-hidden" type="button">Aplicar a todas</button>
         <button id="photo-reset-btn" class="glyph-btn" type="button" aria-label="Restaurar ajustes de la foto" title="Restaurar ajustes">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -645,6 +654,7 @@
       </div>
 
       <div class="top-actions">
+        <button class="language-toggle" type="button" data-language-toggle aria-label="Cambiar a English" title="Cambiar idioma"><span data-language-code data-no-translate>ES</span></button>
         <button id="video-ai-mode-btn" class="pill-btn video-mode-btn video-mode-btn--ai" type="button">IA rápida</button>
         <button id="video-manual-mode-btn" class="pill-btn video-mode-btn" type="button" aria-controls="video-opt-drawer" aria-expanded="false">Manual</button>
       </div>
@@ -742,6 +752,37 @@
           <input id="vid-zoom-slider" class="bluedot-slider" type="range" min="100" max="300" step="5" value="100">
         </label>
       </div>
+      <div class="drawer-divider">Ajustes de color</div>
+      <div class="drawer-sliders drawer-sliders--video drawer-sliders--video-tone drawer-sliders--compact">
+        <label class="slider-item">
+          <span class="slider-meta"><span>Exposición</span><span id="vid-exposure-val" class="slider-val">0.0 EV</span></span>
+          <input id="vid-exposure-slider" class="bluedot-slider" type="range" min="-200" max="200" step="5" value="0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Contraste</span><span id="vid-contrast-val" class="slider-val">100%</span></span>
+          <input id="vid-contrast-slider" class="bluedot-slider" type="range" min="60" max="150" step="1" value="100">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Sombras</span><span id="vid-shadow-val" class="slider-val">0%</span></span>
+          <input id="vid-shadow-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Altas luces</span><span id="vid-highlight-val" class="slider-val">0%</span></span>
+          <input id="vid-highlight-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Temperatura</span><span id="vid-warmth-val" class="slider-val">0</span></span>
+          <input id="vid-warmth-slider" class="bluedot-slider" type="range" min="-100" max="100" step="1" value="0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Matiz</span><span id="vid-tint-val" class="slider-val">0</span></span>
+          <input id="vid-tint-slider" class="bluedot-slider" type="range" min="-100" max="100" step="1" value="0">
+        </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Saturación</span><span id="vid-saturation-val" class="slider-val">100%</span></span>
+          <input id="vid-saturation-slider" class="bluedot-slider" type="range" min="0" max="180" step="1" value="100">
+        </label>
+      </div>
     </section>
 
     <!-- Tira horizontal de 12 estilos cinematográficos en vivo -->
@@ -795,6 +836,7 @@
   <script src="./inpaint_engine.js"></script>
   <script src="./layer_compositor.js"></script>
   <script src="./bluedot_ai.js"></script>
+  <script src="./i18n.js"></script>
   <script src="./app.js"></script>
   <script src="./video_webgl.js"></script>
   <script src="./video_exporter.js"></script>

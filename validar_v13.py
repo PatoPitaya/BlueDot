@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parent
 JS_FILES = [
     "app.js", "video_app.js", "webgl_engine.js", "video_webgl.js",
     "layer_compositor.js", "raw_decoder.js", "inpaint_engine.js",
-    "video_exporter.js", "sw.js",
+    "video_exporter.js", "i18n.js", "sw.js",
 ]
 
 failures: list[str] = []
@@ -307,6 +307,11 @@ def check_engine_boot() -> None:
         else:
             fail("script load order", " -> ".join(order))
 
+    if "i18n.js" in order and "app.js" in order and "video_app.js" in order and order.index("i18n.js") < order.index("app.js") < order.index("video_app.js"):
+        ok("i18n loads before photo and video controllers")
+    else:
+        fail("i18n script order", " -> ".join(order))
+
     if re.search(r"<script[^>]*type=[\"']module[\"']", html):
         fail("classic scripts only", 'found a type="module" script')
     else:
@@ -379,6 +384,22 @@ def check_editor_ui() -> None:
         ok("film cards styled as perforated frames")
     else:
         fail("film card frame styles")
+
+    if html.count('data-language-toggle') == 3:
+        ok("language switch is available on home, photo, and video screens")
+    else:
+        fail("language switch screen coverage", str(html.count('data-language-toggle')))
+
+    i18n = read("i18n.js")
+    if "bluedot-language" in i18n and "localStorage.setItem" in i18n and "localStorage.getItem" in i18n:
+        ok("language preference is saved and restored")
+    else:
+        fail("language preference persistence")
+
+    if "Your story, in an instant." in i18n and "Cambiar a English" in html:
+        ok("English copy and accessible language switch are present")
+    else:
+        fail("English copy / language switch labels")
 
 
 def check_http(assets: list[str], base_url: str) -> None:

@@ -4273,7 +4273,7 @@
     ftpWatchDot.classList.toggle('is-hidden', !watching);
     ftpWatchLabel.textContent = watching
       ? `Recibiendo: ${ftpWatchDirHandle.name}`
-      : 'Recibir de la cámara (FTP)';
+      : 'Desde cámara';
   }
 
   function stopFtpWatcher(silent) {

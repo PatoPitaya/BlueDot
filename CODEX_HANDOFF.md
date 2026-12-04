@@ -1,8 +1,8 @@
 # BlueDot · Handoff para Codex
 
-Última actualización: **2026-12-03**
+Última actualización: **2026-12-04**
 Repo: `D:\Aplicaciones\BlueDot.APP` (repositorio Git anidado, remoto `PatoPitaya/BlueDot`)
-Estado: **cambios sin commitear**, validación **49/49**, smoke test en navegador **sin errores de consola**.
+Estado: la última actualización está publicada en `origin/main`; Render debe desplegarla automáticamente. Validación actual: **54 checks estáticos, 74 con HTTP local**.
 
 ---
 
@@ -24,6 +24,8 @@ En esta sesión se ha trabajado en:
 6. **Motor de tono manual** en GLSL ES 1.00: exposición, contraste, sombras, altas luces, WB, HSL selectivo, curvas y espejo.
 7. **Historial real** deshacer/rehacer y reset neutral.
 8. **Capas de pintura**, fusión dentro de `Capas`, marco separado, `9:16 Historia`.
+9. **Paridad manual de tono**: vídeo incluye exposición, contraste, sombras, altas luces, temperatura, matiz y saturación en vista previa y exportación.
+10. **Interfaz bilingüe**: selector ES/EN en inicio y en los dos editores; la preferencia queda guardada en el dispositivo.
 
 Lo que falta está en la sección **6. Trabajo pendiente**. La prioridad #1 es un bug real de exportación con capas; la #2 es el rediseño visual que el usuario pidió a partir de una captura.
 
@@ -41,15 +43,19 @@ git -C "D:\Aplicaciones\BlueDot.APP" status --short
 git -C "D:\Aplicaciones\BlueDot.APP" diff --stat
 ```
 
-- Archivos modificados ahora mismo (sin commit):
+- Archivos incluidos en la última publicación:
 
 ```
- M app.js
- M index.html
- M styles.css
- M sw.js
- M validar_v13.py
- M webgl_engine.js
+ CODEX_HANDOFF.md
+ app.js
+ index.html
+ i18n.js
+ manifest.json
+ styles.css
+ sw.js
+ validar_v13.py
+ video_app.js
+ video_webgl.js
 ```
 
 - `layer_compositor.js` **no** está modificado todavía: ahí vive el bug pendiente de la sección 6.1.
@@ -80,7 +86,7 @@ cd "D:\Aplicaciones\BlueDot.APP"
 python validar_v13.py
 ```
 
-Salida esperada: `49 checks · 0 failure(s)`.
+Salida esperada: `54 checks · 0 failure(s)`.
 
 ### Foto de prueba usada en smoke tests
 
@@ -112,11 +118,12 @@ raw_decoder.js → webgl_engine.js → inpaint_engine.js → layer_compositor.js
 | `index.html` | Estructura, cajones, raíl, panel de ideas, inputs |
 | `styles.css` | Temas, animaciones, cajones, panel de ideas, acabado premium |
 | `app.js` | Lógica del editor de foto, historial, UI, IA, export/share |
+| `i18n.js` | Traducciones ES/EN para interfaz, atributos accesibles y mensajes dinámicos |
 | `webgl_engine.js` | Shader GLSL ES 1.00, pipeline, preview/thumbnails/export por tiles |
 | `layer_compositor.js` | Capas, máscaras, mezcla y export multi-capa |
 | `video_app.js` / `video_webgl.js` / `video_exporter.js` | Editor de vídeo |
-| `sw.js` | **Único** manifiesto de caché (`CACHE_NAME` actual: `bluedot-v59`) |
-| `validar_v13.py` | 49 checks estáticos |
+| `sw.js` | **Único** manifiesto de caché (`CACHE_NAME` actual: `bluedot-v69`) |
+| `validar_v13.py` | Checks estáticos y HTTP |
 | `manifest.json` | PWA, colores marfil/oscuros |
 
 ---
@@ -125,12 +132,12 @@ raw_decoder.js → webgl_engine.js → inpaint_engine.js → layer_compositor.js
 
 ### 4.1 Inicio espacial
 
-- Fondo carbón/verde bosque profundo, estrellas tenues, órbitas blancas finas.
-- Punto azul pálido + cometa/streak naranja-dorado.
-- Wordmark `BlueDot`, tagline `EDIT · CREATE · SHARE`.
-- Botones píldora: `Editar Fotos`, `Editar Vídeos`, `Recibir de la cámara (FTP)`.
-- El enlace FTP muestra `Recibiendo: <carpeta>` al vigilar.
-- Iconos SVG/PNG regenerados; `theme-color` y manifest actualizados.
+- Fondo editorial marfil/azul pálido con estrellas discretas, neblina fría, planeta difuso y una órbita lenta alrededor del título, con destello naranja integrado.
+- Wordmark editorial `BlueDot` con punto celeste pequeño y botones claros discretos.
+- Tagline `EDIT · CREATE · SHARE` y frase `Tu historia en un instante.`
+- La pantalla inicial muestra solo los botones `Foto` y `Vídeo`.
+- `Desde cámara` permite seleccionar la carpeta de recepción FTP y autoimporta las fotos nuevas; el envío desde la cámara a esa carpeta debe configurarse por separado.
+- `theme-color` y colores de lanzamiento del manifest sincronizados con la paleta editorial.
 
 ### 4.2 Entrada al editor
 
@@ -418,9 +425,9 @@ Probar con la foto de test:
 ### 6.5 P4 · Caché y commit
 
 - Si se toca cualquier asset cacheado, **subir `CACHE_NAME`** en `sw.js` por encima de `bluedot-v59`.
-- Ejecutar `python validar_v13.py` → `49 checks · 0 failure(s)`.
+- Ejecutar `python validar_v13.py` → `54 checks · 0 failure(s)`.
 - Smoke test en navegador con 0 errores de consola.
-- **No commitear sin que el usuario lo pida.** El trabajo de esta sesión sigue sin commitear.
+- **No commitear sin que el usuario lo pida.** El usuario autorizó publicar las actualizaciones de BlueDot en GitHub para que Render las despliegue.
 
 ---
 
@@ -473,7 +480,7 @@ Probar con la foto de test:
 16. `Compartir ↗` del panel IA → exporta, muestra hoja de listo, sin errores.
 17. Export con capa + máscara + espejo → sin ajustes perdidos ni máscara desalineada (tras fix 6.1).
 18. Editor de vídeo → cromado marfil correcto.
-19. `validar_v13.py` → `49/49`.
+19. `validar_v13.py` → `54/54`.
 20. `sw.js` → `CACHE_NAME` actualizado si tocaron assets.
 
 ---
@@ -583,4 +590,5 @@ git -C "D:\Aplicaciones\BlueDot.APP" diff --stat
 - El secreto existe con el nombre `openAI_api_key`; el código admite ese nombre y el estándar `OPENAI_API_KEY`. No registrar ni copiar el valor.
 - Validación de endpoint sin coste: HTTP 400 esperado para una solicitud sin fotogramas, lo que confirma que la petición llega al handler.
 - Prueba de modelo: Supabase llegó a OpenAI, pero OpenAI respondió que la cuenta no tiene créditos disponibles. La UI presenta un mensaje en español y mantiene las ideas locales. Para activar análisis cloud, el usuario debe añadir crédito a la cuenta de OpenAI; no pedir ni recibir la clave por chat.
-- Última caché: `bluedot-v59`. Los cambios siguen sin commit.
+- Selector de idioma: `i18n.js` traduce la interfaz española al inglés, incluyendo textos dinámicos y ayudas accesibles; `bluedot-language` persiste el idioma elegido.
+- Última caché: `bluedot-v69` (incluye la interfaz bilingüe, ya incluida en la publicación más reciente).
