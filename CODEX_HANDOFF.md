@@ -2,7 +2,7 @@
 
 Última actualización: **2026-12-04**
 Repo: `D:\Aplicaciones\BlueDot.APP` (repositorio Git anidado, remoto `PatoPitaya/BlueDot`)
-Estado: la última actualización está publicada en `origin/main`; Render debe desplegarla automáticamente. Validación actual: **55 checks estáticos, 75 con HTTP local**.
+Estado: la última actualización está publicada en `origin/main`; Render debe desplegarla automáticamente. Validación actual: **55 checks estáticos, 75 con HTTP local**. Este cambio deja el selector de idioma solo en inicio y abre las herramientas al entrar a los editores.
 
 ---
 
@@ -18,16 +18,16 @@ En esta sesión se ha trabajado en:
 
 1. **Inicio espacial** (carbón/verde bosque, estrellas, órbitas, punto azul pálido, cometa naranja-dorado).
 2. **Editor de foto tema marfil** (claro, premium, minimalista).
-3. **Entrada neutral**: la foto llega intacta, `NATURAL`, sin herramientas visibles.
+3. **Entrada neutral**: la foto llega intacta, `NATURAL`; las herramientas quedan visibles al abrir el editor.
 4. **Raíl de 7 recuadros** con cajones animados.
 5. **Flujo IA rápido**: el recuadro `IA` abre directo el panel de ideas; botón `Compartir ↗`.
 6. **Motor de tono manual** en GLSL ES 1.00: exposición, contraste, sombras, altas luces, WB, HSL selectivo, curvas y espejo.
 7. **Historial real** deshacer/rehacer y reset neutral.
 8. **Capas de pintura**, fusión dentro de `Capas`, marco separado, `9:16 Historia`.
 9. **Paridad manual de tono**: vídeo incluye exposición, contraste, sombras, altas luces, temperatura, matiz y saturación en vista previa y exportación.
-10. **Interfaz bilingüe**: selector ES/EN en inicio y en los dos editores; la preferencia queda guardada en el dispositivo.
+10. **Interfaz bilingüe**: selector ES/EN solo en inicio; el cambio se aplica inmediatamente y la preferencia queda guardada en el dispositivo.
 
-Lo que falta está en la sección **6. Trabajo pendiente**. La prioridad #1 es un bug real de exportación con capas; la #2 es el rediseño visual que el usuario pidió a partir de una captura.
+Lo que falta está en la sección **6. Trabajo pendiente**. La prioridad técnica es el bug real de exportación con capas.
 
 ---
 
@@ -122,7 +122,7 @@ raw_decoder.js → webgl_engine.js → inpaint_engine.js → layer_compositor.js
 | `webgl_engine.js` | Shader GLSL ES 1.00, pipeline, preview/thumbnails/export por tiles |
 | `layer_compositor.js` | Capas, máscaras, mezcla y export multi-capa |
 | `video_app.js` / `video_webgl.js` / `video_exporter.js` | Editor de vídeo |
-| `sw.js` | **Único** manifiesto de caché (`CACHE_NAME` actual: `bluedot-v70`) |
+| `sw.js` | **Único** manifiesto de caché (`CACHE_NAME` actual: `bluedot-v71`) |
 | `validar_v13.py` | Checks estáticos y HTTP |
 | `manifest.json` | PWA, colores marfil/oscuros |
 
@@ -440,7 +440,7 @@ Probar con la foto de test:
 5. **Defaults**: `stampEnabled: true`, `frameEnabled: false`, caption off; sin 16:9 en foto (solo `9:16 Historia`).
 6. **Servicio de la app**: PWA estática sin build. No introducir npm/Node.
 7. **Encoding**: preservar UTF-8 con acentos.
-8. **Entrada neutral**: la foto debe abrir intacta, `NATURAL`, sin herramientas.
+8. **Entrada neutral**: la foto debe abrir intacta, `NATURAL`, con las herramientas visibles.
 9. **Cajones**: cabecera + ✕, apertura/cierre suave; Estilos mantiene el cajón abierto al seleccionar.
 10. **No commitear** desde el repo raíz `D:\Aplicaciones`; usar `git -C "BlueDot.APP"`.
 
@@ -591,4 +591,4 @@ git -C "D:\Aplicaciones\BlueDot.APP" diff --stat
 - Validación de endpoint sin coste: HTTP 400 esperado para una solicitud sin fotogramas, lo que confirma que la petición llega al handler.
 - Prueba de modelo: Supabase llegó a OpenAI, pero OpenAI respondió que la cuenta no tiene créditos disponibles. La UI presenta un mensaje en español y mantiene las ideas locales. Para activar análisis cloud, el usuario debe añadir crédito a la cuenta de OpenAI; no pedir ni recibir la clave por chat.
 - Selector de idioma: `i18n.js` traduce la interfaz española al inglés, incluyendo textos dinámicos y ayudas accesibles; `bluedot-language` persiste el idioma elegido.
-- Última caché: `bluedot-v70` (corrige el ciclo infinito del observador de idioma).
+- Última caché: `bluedot-v71` (selector de idioma solo en inicio y herramientas de edición visibles al entrar).

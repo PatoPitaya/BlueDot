@@ -673,6 +673,7 @@
 
     revokeAllClips();
     clips = arr.map(createClipEntry);
+    optDrawerOpen = true;
     welcomeScreen.classList.add('is-hidden');
     videoEditorScreen.classList.remove('is-hidden');
     loadActiveClip(0);

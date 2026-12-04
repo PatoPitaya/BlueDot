@@ -729,8 +729,8 @@
     requestAnimationFrame(() => syncEditorialStage());
   }
 
-  // Nada fijo: las opciones (estilos, recuadros, acción) aparecen
-  // solo con un toque corto sobre la foto y se ocultan igual.
+  // Las herramientas se muestran al entrar; un toque corto puede ocultarlas
+  // para despejar la foto y volver a mostrarlas cuando haga falta.
   function setToolsVisible(visible) {
     toolsVisible = visible;
     editorScreen.classList.toggle('is-tools-visible', visible);
@@ -1988,8 +1988,10 @@
         applyNeutralEntry(photos[activeIndex]);
         resetEditHistoryFor(photos[activeIndex]);
         if (openDrawer) setDrawer(null);
-        setToolsVisible(false);
-        showToast('Toca la foto para ver las herramientas', 2600);
+        setToolsVisible(true);
+        editorScreen.classList.add('is-manual-open');
+        if (manualModeBtn) manualModeBtn.setAttribute('aria-expanded', 'true');
+        if (aiDrawerBtn) aiDrawerBtn.classList.remove('is-active');
       }
     } catch (err) {
       showToast(err.message || 'No se pudieron cargar las fotos');
