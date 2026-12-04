@@ -2803,6 +2803,9 @@
 
   async function renderSocialPreviewToFile(photo, onProgress) {
     if (isComparing) exitCompare();
+    // WebGL may discard its drawing buffer after presenting a frame. Redraw it
+    // synchronously and copy it before the browser gets another paint turn.
+    redrawPreview();
     const layered = window.BlueDotLayers && window.BlueDotLayers.hasActiveMultiLayers(photo);
     const source = layered ? layerCompositeCanvas : previewCanvas;
     const signal = source && getCanvasLuminanceSummary(source);
