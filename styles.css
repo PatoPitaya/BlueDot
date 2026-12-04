@@ -3581,6 +3581,43 @@ body {
 .btn-ftp-watch .btn-icon { width: 15px; height: 15px; color: #73969A; }
 .btn-ftp-watch.is-watching { color: #426C72; background: rgba(168, 216, 232, 0.2); }
 .btn-ftp-watch:active { transform: scale(0.98); }
+.ftp-folder-change {
+  height: 28px;
+  margin: -5px auto 0;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: #7B8981;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.ftp-folder-change:active { opacity: 0.65; }
+.ftp-watch-help {
+  max-width: 290px;
+  margin: -7px auto 0;
+  color: #8A948D;
+  font-size: 10px;
+  line-height: 1.45;
+  text-align: center;
+}
+.ftp-setup-help {
+  width: 100%;
+  max-width: 310px;
+  margin: -4px auto 0;
+  color: #78857E;
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: center;
+}
+.ftp-setup-help summary {
+  display: inline-block;
+  padding: 5px 8px;
+  cursor: pointer;
+  color: #6C8179;
+}
+.ftp-setup-copy { padding: 2px 6px 6px; }
+.ftp-setup-copy p { margin: 5px 0; }
 
 @media (hover: hover) {
   .btn-hero:hover { transform: translateY(-2px); background-color: #FFFFFF; box-shadow: 0 14px 28px rgba(55, 67, 61, 0.1); }

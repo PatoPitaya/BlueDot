@@ -1080,14 +1080,112 @@
     });
   }
 
+  let flashRawPoolPromise = null;
+
+  async function decodeWithFlashRaw(file, wantFullRes, exif) {
+    if (!global.Worker || !global.WebAssembly) throw new Error('El navegador no admite el revelado RAW avanzado.');
+    if (!flashRawPoolPromise) {
+      flashRawPoolPromise = import('./vendor/flashraw/dist/worker.browser.js')
+        .then((module) => module.createWorkerPool({ size: 1 }))
+        .catch((err) => {
+          flashRawPoolPromise = null;
+          throw err;
+        });
+    }
+
+    const pool = await flashRawPoolPromise;
+    const raw = await pool.open(file);
+    let frame;
+    let developedExif = exif;
+    try {
+      const metadata = raw.metadata || {};
+      const camera = metadata.camera || {};
+      const exposure = metadata.exposure || {};
+      const lens = metadata.lens || {};
+      developedExif = {
+        ...exif,
+        make: camera.make || exif.make,
+        model: camera.name || exif.model,
+        orientation: metadata.orientation || exif.orientation,
+        iso: exposure.iso || exif.iso,
+        exposureTime: exposure.exposureTime || exif.exposureTime,
+        fNumber: exposure.fNumber || exif.fNumber,
+        focalLength: exposure.focalLength || exif.focalLength,
+        focalLength35mm: exposure.focalLength35mm || exif.focalLength35mm,
+        lensMake: lens.make || exif.lensMake,
+        lensModel: lens.model || exif.lensModel
+      };
+      frame = await raw.decode({
+      output: 'rgba8',
+      backend: 'auto',
+      demosaic: wantFullRes ? 'auto' : 'half-size',
+      whiteBalance: 'as-shot',
+      noiseReduction: 'medium',
+      lumaNoiseReduction: 0.16,
+      chromaNoiseReduction: 0.42,
+      tone: 'standard',
+      crop: true,
+      previewFallback: true
+      });
+    } finally {
+      try { await raw.close(); } catch (_) {}
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = frame.width;
+    canvas.height = frame.height;
+    const context = canvas.getContext('2d', { alpha: false });
+    if (!context) throw new Error('No se pudo preparar la imagen RAW.');
+    const pixels = frame.data instanceof Uint8ClampedArray
+      ? frame.data
+      : new Uint8ClampedArray(frame.data);
+    context.putImageData(new ImageData(pixels, frame.width, frame.height), 0, 0);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.98));
+    canvas.width = 0;
+    canvas.height = 0;
+    if (!blob) throw new Error('No se pudo crear la previsualización RAW.');
+
+    const loaded = await blobToImageAndUrl(blob);
+    return {
+      img: loaded.img,
+      blob: loaded.blob,
+      revoke: loaded.revoke,
+      isRaw: true,
+      fullRes: !!wantFullRes,
+      rawMode: frame.source === 'preview'
+        ? 'RAW · vista de cámara'
+        : (wantFullRes ? 'RAW · resolución completa' : 'RAW · revelado avanzado'),
+      exif: developedExif
+    };
+  }
+
   async function decodeRawFile(file, options) {
     const opts = options || {};
     const wantFullRes = !!opts.fullRes;
-    let buffer = await file.arrayBuffer();
-    let view = new DataView(buffer);
-    let bytes = new Uint8Array(buffer);
-    const parsed = parseTiffStructure(view, bytes, 0);
-    const exif = parsed ? parsed.exif : { make: '', model: '', orientation: 1, iso: 0, exposureTime: 0, fNumber: 0 };
+    let buffer = null;
+    let view = null;
+    let bytes = null;
+    let parsed = null;
+    let exif = { make: '', model: '', orientation: 1, iso: 0, exposureTime: 0, fNumber: 0 };
+
+    try {
+      const header = await file.slice(0, 262144).arrayBuffer();
+      const headerBytes = new Uint8Array(header);
+      parsed = parseTiffStructure(new DataView(header), headerBytes, 0);
+      if (parsed) exif = parsed.exif;
+    } catch (_) {}
+
+    try {
+      return await decodeWithFlashRaw(file, wantFullRes, exif);
+    } catch (err) {
+      // Retain the local decoder as a compatibility fallback for unsupported RAW variants.
+    }
+
+    buffer = await file.arrayBuffer();
+    view = new DataView(buffer);
+    bytes = new Uint8Array(buffer);
+    parsed = parseTiffStructure(view, bytes, 0);
+    if (parsed) exif = parsed.exif;
 
     // Attempt true 14-bit Bayer decode for Sony ARW & Uncompressed Bayer DNG
     if (parsed) {

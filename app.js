@@ -4,7 +4,7 @@
  * - Non-destructive Multi-Layer Editing ("Capas": adjustment & image layers, blend modes, opacity, masks)
  * - Combinable Dual AI ("✦ IA Luz" + "☾ IA Dark") with independent 0-100% sliders + Color / Panchromatic B&W (0-180%)
  * - Two-Image Fusion ("Fusión": Sujeto Nítido, Estelas, Suave, Oscuro) for motion + sharp subject composites
- * - Sony A7R III (.ARW) & RAW decoding + EXIF ISO/Shutter reading (plus JPG/PNG)
+ * - RAW/JPEG/PNG photo input, browser-local RAW development, and EXIF metadata
  * - Automatic Noise & Sharpness / Motion-Blur Detection + Paint-to-Sharpen "Súper-Nitidez" Brush
  * - Pinch-to-zoom (1.0x-3.0x), drag pan, manual straighten (-15°..+15°), & Orig / 4:5 V / 5:4 H crops
  * - Dual-filter combining + continuous 0-100% manual opacity sliders
@@ -31,10 +31,13 @@
   const customLogoInput     = document.getElementById('custom-logo-input');
   const welcomeScreen       = document.getElementById('welcome-screen');
   const editorScreen        = document.getElementById('editor-screen');
+  const videoEditorScreen   = document.getElementById('video-editor-screen');
   const choosePhotosBtn     = document.getElementById('choose-photos-btn');
   const ftpWatchBtn         = document.getElementById('ftp-watch-btn');
   const ftpWatchLabel       = document.getElementById('ftp-watch-label');
   const ftpWatchDot         = document.getElementById('ftp-watch-dot');
+  const ftpFolderChangeBtn  = document.getElementById('ftp-folder-change-btn');
+  const ftpWatchHelp        = document.getElementById('ftp-watch-help');
   const photoHomeBtn        = document.getElementById('photo-home-btn');
   const addPhotosBtn        = document.getElementById('add-photos-btn');
   const presetReadout       = document.getElementById('preset-readout');
@@ -235,8 +238,11 @@
   let captionIncludeExif = true;
   let captionCustomText = '';
   let ftpWatchDirHandle = null;
+  let ftpSavedDirHandle = null;
   let ftpWatchTimer = null;
+  let ftpWatchStarting = false;
   let ftpSeenFiles = new Map();
+  let ftpPendingFiles = new Map();
   let ftpPollBusy = false;
 
   let engine = null;
@@ -1411,7 +1417,7 @@
     hideAiIdeasPanel();
 
     if (window.BlueDotRaw && window.BlueDotRaw.isRawFile(photo.file) && !photo.decodedBlob) {
-      setBusy(true, 'Revelando RAW 14-bit…');
+      setBusy(true, 'Revelando RAW con calidad avanzada…');
     }
 
     try {
@@ -1866,13 +1872,14 @@
 
   // ---------- File Selection ----------
 
-  async function handleFilesSelected(fileList) {
+  async function handleFilesSelected(fileList, options) {
+    const appendToSession = !!(options && options.append);
     const validFiles = Array.from(fileList || []).filter((f) =>
       /^image\/(jpeg|jpg|png)$/i.test(f.type) ||
       /\.(jpe?g|png)$/i.test(f.name) ||
       (window.BlueDotRaw && window.BlueDotRaw.isRawFile(f))
     );
-    if (!validFiles.length) return;
+    if (!validFiles.length) return false;
 
     const hasRaw = validFiles.some((f) => window.BlueDotRaw && window.BlueDotRaw.isRawFile(f));
     setBusy(true, hasRaw ? 'Revelando RAW Sony / cámara…' : (validFiles.length > 1 ? `Analizando ${validFiles.length} fotos…` : 'Analizando escena, ruido y nitidez…'));
@@ -1888,7 +1895,7 @@
         let rawMode = '';
         let exif = null;
 
-        if (validFiles.length > 1) {
+        if (validFiles.length > 1 || appendToSession) {
           if (window.BlueDotRaw && window.BlueDotRaw.isRawFile(file)) {
             exportStatus.textContent = `Revelando RAW ${i + 1} de ${validFiles.length}…`;
             const res = await window.BlueDotRaw.decodeRawFile(file);
@@ -1975,15 +1982,33 @@
         });
       }
 
-      disposePhotoList(photos);
-      photos = newPhotos;
       const cameFromWelcome = !welcomeScreen.classList.contains('is-hidden');
+      const existingCount = photos.length;
+      const keepCurrentPhoto = appendToSession && existingCount > 0 && !cameFromWelcome;
+      if (appendToSession && existingCount > 0) {
+        photos = photos.concat(newPhotos);
+      } else {
+        disposePhotoList(photos);
+        photos = newPhotos;
+      }
+      if (keepCurrentPhoto) {
+        renderThumbStrip();
+        refreshThumbStripDots();
+        const newestThumb = thumbStrip.lastElementChild;
+        if (newestThumb && typeof newestThumb.scrollIntoView === 'function') {
+          newestThumb.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'end' });
+        }
+        showToast(newPhotos.length === 1
+          ? 'Foto recibida y añadida al carrete'
+          : `${newPhotos.length} fotos recibidas y añadidas al carrete`, 3000);
+        return true;
+      }
       const entryMode = cameFromWelcome ? 'direct' : null;
       welcomeScreen.classList.add('is-hidden');
       editorScreen.classList.remove('is-hidden');
-      activeIndex = 0;
+      activeIndex = appendToSession && existingCount > 0 ? existingCount : 0;
       renderThumbStrip();
-      await selectPhoto(0);
+      await selectPhoto(activeIndex);
       if (entryMode) {
         applyNeutralEntry(photos[activeIndex]);
         resetEditHistoryFor(photos[activeIndex]);
@@ -1993,8 +2018,10 @@
         if (manualModeBtn) manualModeBtn.setAttribute('aria-expanded', 'true');
         if (aiDrawerBtn) aiDrawerBtn.classList.remove('is-active');
       }
+      return true;
     } catch (err) {
       showToast(err.message || 'No se pudieron cargar las fotos');
+      return false;
     } finally {
       setBusy(false);
       fileInput.value = '';
@@ -2735,7 +2762,7 @@
     const useFullRaw = isRawSrc && exportProfile !== 'social';
     let loaded;
     if (useFullRaw) {
-      exportStatus.textContent = 'Revelando RAW 14-bit a 42.4 MP reales…';
+      exportStatus.textContent = 'Revelando RAW a resolución completa…';
       await new Promise((r) => requestAnimationFrame(() => r()));
       loaded = await window.BlueDotRaw.decodeRawFile(photo.file, { fullRes: true });
       photo.isRaw = true;
@@ -3572,7 +3599,7 @@
     updateHeaderControls();
     const msgs = {
       social: 'Redes HD: resolución y nitidez óptimas para IG/WhatsApp',
-      original: 'Full 42MP: RAW Malvar 5×5 + JPEG 100% (20–35 MB)',
+      original: 'Resolución original: JPEG al 100%',
       png: 'Master PNG: resolución 42.4 MP completa sin compresión'
     };
     showToast(msgs[exportProfile], 2600);
@@ -4267,6 +4294,54 @@
   // ---------- 3. Welcome FTP Folder Auto-Watcher ----------
 
   const FTP_PHOTO_RE = /\.(jpe?g|arw)$/i;
+  const FTP_DB_NAME = 'bluedot-camera-settings';
+  const FTP_DB_STORE = 'handles';
+  const FTP_DB_KEY = 'incoming-folder';
+
+  function openFtpSettingsDb() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) {
+        reject(new Error('El navegador no permite guardar la carpeta de cámara.'));
+        return;
+      }
+      const request = indexedDB.open(FTP_DB_NAME, 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains(FTP_DB_STORE)) {
+          request.result.createObjectStore(FTP_DB_STORE);
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('No se pudo guardar la carpeta de cámara.'));
+    });
+  }
+
+  async function readSavedFtpFolder() {
+    const db = await openFtpSettingsDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(FTP_DB_STORE, 'readonly');
+      const request = tx.objectStore(FTP_DB_STORE).get(FTP_DB_KEY);
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error || new Error('No se pudo leer la carpeta de cámara.'));
+      tx.oncomplete = () => db.close();
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    });
+  }
+
+  async function saveFtpFolder(record) {
+    const db = await openFtpSettingsDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(FTP_DB_STORE, 'readwrite');
+      tx.objectStore(FTP_DB_STORE).put(record, FTP_DB_KEY);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error || new Error('No se pudo recordar la carpeta de cámara.')); };
+      tx.onabort = () => { db.close(); reject(tx.error || new Error('No se pudo recordar la carpeta de cámara.')); };
+    });
+  }
+
+  function persistFtpFolderState() {
+    if (!ftpSavedDirHandle) return Promise.resolve();
+    return saveFtpFolder({ handle: ftpSavedDirHandle, seen: Array.from(ftpSeenFiles.entries()) }).catch(() => {});
+  }
 
   function updateFtpWatchButtonUI() {
     if (!ftpWatchBtn || !ftpWatchLabel || !ftpWatchDot) return;
@@ -4275,7 +4350,8 @@
     ftpWatchDot.classList.toggle('is-hidden', !watching);
     ftpWatchLabel.textContent = watching
       ? `Recibiendo: ${ftpWatchDirHandle.name}`
-      : 'Desde cámara';
+      : (ftpSavedDirHandle ? 'Conectar cámara' : 'Desde cámara');
+    if (ftpFolderChangeBtn) ftpFolderChangeBtn.classList.toggle('is-hidden', !ftpSavedDirHandle);
   }
 
   function stopFtpWatcher(silent) {
@@ -4284,55 +4360,103 @@
       ftpWatchTimer = null;
     }
     ftpWatchDirHandle = null;
-    ftpSeenFiles.clear();
     ftpPollBusy = false;
     updateFtpWatchButtonUI();
     if (!silent) showToast('Vigilancia FTP detenida');
   }
 
+  async function walkFtpPhotoFiles(dirHandle, relativePath, visit, depth) {
+    if (depth > 12) return;
+    for await (const entry of dirHandle.values()) {
+      if (entry.name.startsWith('.')) continue;
+      const entryPath = relativePath ? `${relativePath}/${entry.name}` : entry.name;
+      if (entry.kind === 'directory') {
+        await walkFtpPhotoFiles(entry, entryPath, visit, depth + 1);
+      } else if (entry.kind === 'file' && FTP_PHOTO_RE.test(entry.name)) {
+        await visit(entry, entryPath);
+      }
+    }
+  }
+
   async function scanFtpDirectoryBaseline(dirHandle) {
     const map = new Map();
-    for await (const entry of dirHandle.values()) {
-      if (entry.kind !== 'file' || entry.name.startsWith('.') || !FTP_PHOTO_RE.test(entry.name)) continue;
+    await walkFtpPhotoFiles(dirHandle, '', async (entry, relativePath) => {
       try {
         const f = await entry.getFile();
-        map.set(entry.name, f.lastModified || 0);
+        map.set(relativePath, { modified: f.lastModified || 0, size: f.size || 0 });
       } catch (_) {}
-    }
+    }, 0);
     return map;
+  }
+
+  async function startFtpWatcher(dirHandle, options) {
+    ftpWatchDirHandle = dirHandle;
+    ftpSavedDirHandle = dirHandle;
+    await persistFtpFolderState();
+    ftpWatchTimer = setInterval(pollFtpDirectory, 2000);
+    updateFtpWatchButtonUI();
+    if (options && options.notify) showToast(`Vigilando "${dirHandle.name}" cada 2 s…`, 2800);
+    if (options && options.checkPending) pollFtpDirectory();
   }
 
   async function pollFtpDirectory() {
     if (!ftpWatchDirHandle || ftpPollBusy) return;
+    if (videoEditorScreen && !videoEditorScreen.classList.contains('is-hidden')) return;
     if (!exportOverlay.classList.contains('is-hidden')) return;
     ftpPollBusy = true;
     try {
       const candidates = [];
-      for await (const entry of ftpWatchDirHandle.values()) {
-        if (entry.kind !== 'file' || entry.name.startsWith('.') || !FTP_PHOTO_RE.test(entry.name)) continue;
+      const presentPendingPaths = new Set();
+      await walkFtpPhotoFiles(ftpWatchDirHandle, '', async (entry, relativePath) => {
         let f;
         try {
           f = await entry.getFile();
         } catch (_) {
-          continue;
+          return;
         }
-        if (!f || f.size <= 0) continue;
-        const prevMod = ftpSeenFiles.get(entry.name);
-        if (prevMod === undefined || (f.lastModified && f.lastModified > prevMod)) {
-          candidates.push({ entry, file: f });
+        if (!f || f.size <= 0) return;
+        const previous = ftpSeenFiles.get(relativePath);
+        const previousModified = typeof previous === 'number' ? previous : (previous && previous.modified) || 0;
+        const previousSize = typeof previous === 'number' ? null : (previous && previous.size);
+        const changed = previous === undefined || (f.lastModified && f.lastModified > previousModified) ||
+          (previousSize !== null && f.size !== previousSize);
+        if (!changed) {
+          ftpPendingFiles.delete(relativePath);
+          return;
         }
+        presentPendingPaths.add(relativePath);
+        const snapshot = { modified: f.lastModified || 0, size: f.size };
+        const pending = ftpPendingFiles.get(relativePath);
+        if (pending && pending.modified === snapshot.modified && pending.size === snapshot.size) {
+          candidates.push({ entry, file: f, snapshot, relativePath });
+        } else {
+          ftpPendingFiles.set(relativePath, snapshot);
+        }
+      }, 0);
+      for (const pendingPath of ftpPendingFiles.keys()) {
+        if (!presentPendingPaths.has(pendingPath)) ftpPendingFiles.delete(pendingPath);
       }
 
       if (candidates.length > 0) {
         candidates.sort((a, b) => (a.file.lastModified || 0) - (b.file.lastModified || 0));
         const newest = candidates[candidates.length - 1];
-        // Wait 250ms and confirm size stopped growing so partially-written FTP ARW/JPG isn't opened mid-transfer
-        await new Promise((r) => setTimeout(r, 250));
+        // Confirm the file still matches the same stable size and modification time.
+        await new Promise((r) => setTimeout(r, 300));
         const recheck = await newest.entry.getFile();
-        if (recheck && recheck.size === newest.file.size && recheck.size > 0) {
-          ftpSeenFiles.set(newest.entry.name, recheck.lastModified || newest.file.lastModified || Date.now());
-          showToast(`FTP · Nuevo archivo: ${recheck.name}`, 2400);
-          await handleFilesSelected([recheck]);
+        if (recheck && recheck.size === newest.snapshot.size &&
+            (recheck.lastModified || 0) === newest.snapshot.modified && recheck.size > 0) {
+          ftpSeenFiles.set(newest.relativePath, {
+            modified: recheck.lastModified || newest.file.lastModified || Date.now(),
+            size: recheck.size
+          });
+          ftpPendingFiles.delete(newest.relativePath);
+          const imported = await handleFilesSelected([recheck], { append: true });
+          if (imported) {
+            await persistFtpFolderState();
+          } else {
+            ftpSeenFiles.delete(newest.relativePath);
+            await persistFtpFolderState();
+          }
         }
       }
     } catch (err) {
@@ -4351,30 +4475,94 @@
       return;
     }
     if (typeof window.showDirectoryPicker !== 'function') {
-      showToast('Disponible en Chrome Android / HTTPS con soporte de carpetas locales.', 3400);
+      fileInput.click();
+      showToast('Este navegador no puede vigilar carpetas; elige una foto para importarla.', 3400);
       return;
     }
+    if (ftpWatchStarting) return;
+    ftpWatchStarting = true;
+    ftpWatchBtn.disabled = true;
     try {
-      const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
-      if (!dirHandle) return;
-      ftpWatchDirHandle = dirHandle;
-      ftpSeenFiles = await scanFtpDirectoryBaseline(dirHandle);
-      ftpWatchTimer = setInterval(pollFtpDirectory, 2000);
-      updateFtpWatchButtonUI();
-      showToast(`Vigilando "${dirHandle.name}" cada 2 s…`, 2800);
+      if (ftpSavedDirHandle) {
+        const permission = await ftpSavedDirHandle.requestPermission({ mode: 'read' });
+        if (permission !== 'granted') {
+          showToast('Permite el acceso a la carpeta para recibir fotos.');
+          return;
+        }
+        await startFtpWatcher(ftpSavedDirHandle, { checkPending: true, notify: true });
+      } else {
+        const dirHandle = await window.showDirectoryPicker({ mode: 'read', id: 'bluedot-camera-import' });
+        if (!dirHandle) return;
+        ftpSavedDirHandle = dirHandle;
+        ftpSeenFiles = await scanFtpDirectoryBaseline(dirHandle);
+        ftpPendingFiles = new Map();
+        await persistFtpFolderState();
+        await startFtpWatcher(dirHandle, { notify: true });
+      }
     } catch (err) {
       if (!err || err.name !== 'AbortError') {
         showToast('No se pudo abrir la carpeta FTP');
       }
+    } finally {
+      ftpWatchStarting = false;
+      if (ftpWatchBtn) ftpWatchBtn.disabled = false;
+    }
+  }
+
+  async function changeFtpFolder() {
+    if (typeof window.showDirectoryPicker !== 'function') {
+      showToast('La selección automática de carpetas requiere Chrome/Chromium compatible.');
+      return;
+    }
+    if (ftpWatchStarting) return;
+    ftpWatchStarting = true;
+    if (ftpFolderChangeBtn) ftpFolderChangeBtn.disabled = true;
+    try {
+      const dirHandle = await window.showDirectoryPicker({ mode: 'read', id: 'bluedot-camera-import' });
+      if (!dirHandle) return;
+      if (ftpWatchTimer) stopFtpWatcher(true);
+      ftpSavedDirHandle = dirHandle;
+      ftpSeenFiles = await scanFtpDirectoryBaseline(dirHandle);
+      ftpPendingFiles = new Map();
+      await persistFtpFolderState();
+      await startFtpWatcher(dirHandle, { notify: true });
+    } catch (err) {
+      if (!err || err.name !== 'AbortError') showToast('No se pudo cambiar la carpeta FTP');
+    } finally {
+      ftpWatchStarting = false;
+      if (ftpFolderChangeBtn) ftpFolderChangeBtn.disabled = false;
+    }
+  }
+
+  async function restoreFtpWatcher() {
+    if (typeof window.showDirectoryPicker !== 'function' || !window.indexedDB) return;
+    try {
+      const saved = await readSavedFtpFolder();
+      if (!saved || !saved.handle) return;
+      ftpSavedDirHandle = saved.handle;
+      ftpSeenFiles = new Map(Array.isArray(saved.seen) ? saved.seen : []);
+      ftpPendingFiles = new Map();
+      updateFtpWatchButtonUI();
+      if (typeof ftpSavedDirHandle.queryPermission === 'function' &&
+          await ftpSavedDirHandle.queryPermission({ mode: 'read' }) === 'granted') {
+        await startFtpWatcher(ftpSavedDirHandle, { checkPending: true });
+      }
+    } catch (_) {
+      ftpSavedDirHandle = null;
+      updateFtpWatchButtonUI();
     }
   }
 
   if (ftpWatchBtn) {
     if (typeof window.showDirectoryPicker !== 'function') {
       ftpWatchBtn.classList.add('is-unsupported');
+      if (ftpWatchLabel) ftpWatchLabel.textContent = 'Importar fotos';
+      if (ftpWatchHelp) ftpWatchHelp.textContent = 'Este navegador no vigila carpetas FTP. Usa Foto para elegir imágenes del dispositivo.';
     }
     ftpWatchBtn.addEventListener('click', toggleFtpWatcher);
   }
+  if (ftpFolderChangeBtn) ftpFolderChangeBtn.addEventListener('click', changeFtpFolder);
+  restoreFtpWatcher();
 
   loadStoredCustomLogo();
 

@@ -2,7 +2,7 @@
 
 Última actualización: **2026-12-04**
 Repo: `D:\Aplicaciones\BlueDot.APP` (repositorio Git anidado, remoto `PatoPitaya/BlueDot`)
-Estado: la última actualización está publicada en `origin/main`; Render debe desplegarla automáticamente. Validación actual: **55 checks estáticos, 75 con HTTP local**. Este cambio deja el selector de idioma solo en inicio y abre las herramientas al entrar a los editores.
+Estado: esta actualización añade vigilancia recursiva de la carpeta Sony, revelado RAW local mejorado y los cuatro formatos de recorte de vídeo. Las publicaciones futuras requieren autorización explícita del usuario. En Android, BlueDot recuerda la carpeta, verifica archivos estables y agrega fotos sin descartar la edición activa.
 
 ---
 
@@ -122,7 +122,7 @@ raw_decoder.js → webgl_engine.js → inpaint_engine.js → layer_compositor.js
 | `webgl_engine.js` | Shader GLSL ES 1.00, pipeline, preview/thumbnails/export por tiles |
 | `layer_compositor.js` | Capas, máscaras, mezcla y export multi-capa |
 | `video_app.js` / `video_webgl.js` / `video_exporter.js` | Editor de vídeo |
-| `sw.js` | **Único** manifiesto de caché (`CACHE_NAME` actual: `bluedot-v71`) |
+| `sw.js` | **Único** manifiesto de caché (`CACHE_NAME` actual: `bluedot-v79`) |
 | `validar_v13.py` | Checks estáticos y HTTP |
 | `manifest.json` | PWA, colores marfil/oscuros |
 
@@ -136,13 +136,16 @@ raw_decoder.js → webgl_engine.js → inpaint_engine.js → layer_compositor.js
 - Wordmark editorial `BlueDot` con punto celeste pequeño y botones claros discretos.
 - Tagline `EDIT · CREATE · SHARE` y frase `Tu historia en un instante.`
 - La pantalla inicial muestra solo los botones `Foto` y `Vídeo`.
-- `Desde cámara` permite seleccionar la carpeta de recepción FTP y autoimporta las fotos nuevas; el envío desde la cámara a esa carpeta debe configurarse por separado.
+- `Desde cámara` permite vigilar una carpeta local y recorrer sus subcarpetas; en Android, seleccionar la carpeta principal `DCIM/Transfer & Tagging` encuentra las fotos guardadas en las subcarpetas que crea Transfer & Tagging. En iPhone, la PWA ofrece importación manual.
+- Los archivos RAW se desarrollan en el dispositivo con FlashRaw WebAssembly (AHD automático, balance de blancos de cámara y reducción de ruido moderada); si un formato no es compatible, se conserva el revelador de respaldo. `vendor/flashraw` contiene la versión 0.6.0 y sus licencias.
+- En navegadores compatibles, la carpeta y el registro de fotos recibidas se guardan en IndexedDB; al reabrir BlueDot se reanuda si el permiso sigue activo. Mantener BlueDot en primer plano mientras se esperan fotos.
+- Prueba confirmada por el usuario: Sony α7R III firmware 3.10 → Transfer & Tagging en Android → BlueDot. Para ese modelo, la guía de Sony configura Secure Protocol en Off. La cámara no dispone de transferencia FTP en segundo plano: las fotos se envían manualmente desde FTP Transfer. El servidor FTPS Server de F-Droid falla con TLS `UNSUPPORTED_PROTOCOL` en esta cámara.
 - `theme-color` y colores de lanzamiento del manifest sincronizados con la paleta editorial.
 
 ### 4.2 Entrada al editor
 
 - Se eliminó la hoja `¿IA o Manual?`.
-- Entrada directa, foto intacta, readout `NATURAL`, nada seleccionado, herramientas ocultas.
+- Entrada directa, foto intacta, readout `NATURAL`, nada seleccionado, herramientas visibles.
 - Solo barra superior fija.
 - Toque corto en la foto: muestra/oculta herramientas.
 - Mantener pulsado: comparar con original.
@@ -230,7 +233,8 @@ IDs y orden en `index.html` (~líneas 596–602):
 ### 4.10 Editor de vídeo
 
 - Cromado marfil compartido con el editor de foto.
-- `video_app.js` / `video_webgl.js` / `video_exporter.js` intactos en esta ronda.
+- Formatos de recorte: `16:9`, `9:16`, `4:5` y `5:4`; 16:9 y 5:4 son horizontales.
+- `video_app.js` / `video_webgl.js` / `video_exporter.js` gestionan el recorte, la previsualización y la exportación.
 
 ---
 
@@ -591,4 +595,4 @@ git -C "D:\Aplicaciones\BlueDot.APP" diff --stat
 - Validación de endpoint sin coste: HTTP 400 esperado para una solicitud sin fotogramas, lo que confirma que la petición llega al handler.
 - Prueba de modelo: Supabase llegó a OpenAI, pero OpenAI respondió que la cuenta no tiene créditos disponibles. La UI presenta un mensaje en español y mantiene las ideas locales. Para activar análisis cloud, el usuario debe añadir crédito a la cuenta de OpenAI; no pedir ni recibir la clave por chat.
 - Selector de idioma: `i18n.js` traduce la interfaz española al inglés, incluyendo textos dinámicos y ayudas accesibles; `bluedot-language` persiste el idioma elegido.
-- Última caché: `bluedot-v71` (selector de idioma solo en inicio y herramientas de edición visibles al entrar).
+- Última caché: `bluedot-v79` (vigilancia recursiva Sony, revelado RAW local con FlashRaw e inclusión de recortes de vídeo horizontales y verticales).

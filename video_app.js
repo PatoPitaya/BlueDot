@@ -1,7 +1,7 @@
 /**
  * BlueDot Video Controller — Integrated inside BlueDot
  * Handles Sony A7R III MP4/MOV clips, trim Start/End handles, CST profile toggle,
- * 16:9 / 9:16 Reels / 4:5 Feed reframe pan, 1.0x / 0.5x / 0.25x slow-motion,
+ * 9:16 / 16:9 / 4:5 / 5:4 social reframing, 1.0x / 0.5x / 0.25x slow-motion,
  * IA & Optica drawer, 12 live preset thumbnails, hold-to-compare, and MP4 export.
  */
 (function () {
@@ -17,9 +17,10 @@
   ];
 
   const FORMATS = [
-    { id: '16:9', label: '16:9 Orig', short: '16:9' },
-    { id: '9:16', label: '9:16 Reels', short: '9:16' },
-    { id: '4:5',  label: '4:5 Feed', short: '4:5' }
+    { id: '16:9', label: '16:9 Horizontal', short: '16:9' },
+    { id: '9:16', label: '9:16 Vertical', short: '9:16' },
+    { id: '4:5',  label: '4:5 Vertical', short: '4:5' },
+    { id: '5:4',  label: '5:4 Horizontal', short: '5:4' }
   ];
 
   const SPEEDS = [
@@ -773,7 +774,7 @@
 
   // Preview Wrapper Interactions:
   // - Tap Play/Pause button toggles play
-  // - Horizontal drag in 9:16 or 4:5 reframes subject smoothly
+  // - Drag reframes the subject smoothly in all four social formats
   // - Hold >200ms without movement previews "Antes · Original"
   function getClipCrop(clip) {
     const fmt = FORMATS[clip.formatIdx] || FORMATS[0];

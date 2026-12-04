@@ -93,6 +93,18 @@
           <span id="ftp-watch-label">Desde cámara</span>
           <span id="ftp-watch-dot" class="ftp-watch-dot is-hidden" aria-hidden="true"></span>
         </button>
+        <button id="ftp-folder-change-btn" class="ftp-folder-change is-hidden" type="button">Cambiar carpeta</button>
+        <p id="ftp-watch-help" class="ftp-watch-help">Selecciona la carpeta de Transfer &amp; Tagging para importar las fotos nuevas, incluso dentro de subcarpetas.</p>
+        <details class="ftp-setup-help">
+          <summary>Cómo conectar la cámara</summary>
+          <div class="ftp-setup-copy">
+            <p><strong>Android:</strong> en BlueDot, toca Desde cámara y elige una vez la carpeta principal <strong>DCIM/Transfer &amp; Tagging</strong>. BlueDot buscará fotos nuevas también dentro de sus subcarpetas.</p>
+            <p>Usa Transfer &amp; Tagging como servidor FTP. Para la Sony α7R III, copia sus datos de conexión y selecciona Secure Protocol = Off. Después de fotografiar, envía las imágenes desde FTP Transfer.</p>
+            <p>Usa una red privada, como el punto de acceso del teléfono; FTP sin seguridad no cifra las credenciales ni las imágenes.</p>
+            <p><strong>iPhone:</strong> transfiere la foto con una app receptora compatible con FTPS y después toca <strong>Foto</strong> para elegirla desde Fotos o Archivos.</p>
+            <p>La cámara y el teléfono deben estar conectados a la misma red. Mantén BlueDot en primer plano mientras recibes fotos.</p>
+          </div>
+        </details>
       </div>
     </section>
   </main>
@@ -661,7 +673,7 @@
     <!-- 3 selectores rápidos: Perfil Cámara · Formato · Velocidad -->
     <section id="video-quick-bar" class="video-quick-bar" aria-label="Ajustes rápidos de vídeo">
       <button id="video-profile-btn" class="pill-btn ratio-btn" type="button">Auto / PP Off</button>
-      <button id="video-format-btn" class="pill-btn ratio-btn" type="button">16:9 Orig</button>
+      <button id="video-format-btn" class="pill-btn ratio-btn" type="button">16:9 Horizontal</button>
       <button id="video-speed-btn" class="pill-btn ratio-btn" type="button">1.0×</button>
       <button id="video-rotate-btn" class="pill-btn ratio-btn" type="button" aria-label="Girar vídeo 90 grados">Giro 0°</button>
     </section>

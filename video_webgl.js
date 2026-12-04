@@ -267,10 +267,10 @@
 
   const VIDEO_FORMAT_RATIOS = {
     'orig': null,
-    // "16:9 Orig" conserva la proporción original (y su orientación al girar).
-    '16:9': null,
+    '16:9': 16.0 / 9.0,
     '9:16': 9.0 / 16.0,
     '4:5':  4.0 / 5.0,
+    '5:4':  5.0 / 4.0,
     '1:1':  1.0
   };
 

@@ -5,6 +5,26 @@
   const COPY = {
     'Tu historia en un instante.': 'Your story, in an instant.',
     'Foto': 'Photo', 'Vídeo': 'Video', 'Desde cámara': 'From camera',
+    'Cambiar carpeta': 'Change folder', 'Conectar cámara': 'Connect camera', 'Permitir carpeta': 'Allow folder',
+    'Selecciona la carpeta de Transfer & Tagging para importar las fotos nuevas, incluso dentro de subcarpetas.': 'Select the Transfer & Tagging folder to import new photos, including those in subfolders.',
+    'La selección automática de carpetas requiere Chrome/Chromium compatible.': 'Automatic folder monitoring requires a compatible Chrome/Chromium browser.',
+    'Importar fotos': 'Import photos',
+    'Este navegador no vigila carpetas FTP. Usa Foto para elegir imágenes del dispositivo.': 'This browser cannot watch FTP folders. Use Photo to choose images from your device.',
+    'Este navegador no puede vigilar carpetas; elige una foto para importarla.': 'This browser cannot watch folders; choose a photo to import it.',
+    'Permite el acceso a la carpeta para recibir fotos.': 'Allow folder access to receive photos.',
+    'No se pudo cambiar la carpeta FTP': 'Could not change the FTP folder',
+    'Foto recibida y añadida al carrete': 'Photo received and added to the filmstrip',
+    'RAW · revelado avanzado': 'RAW · advanced development', 'RAW · resolución completa': 'RAW · full resolution',
+    'RAW · vista de cámara': 'RAW · camera preview',
+    'Revelando RAW con calidad avanzada…': 'Developing RAW with advanced quality…',
+    'Revelando RAW a resolución completa…': 'Developing RAW at full resolution…',
+    'Cómo conectar la cámara': 'Connect your camera',
+    'en BlueDot, toca Desde cámara y elige una vez la carpeta principal': 'in BlueDot, tap From camera and choose the main folder once',
+    'BlueDot buscará fotos nuevas también dentro de sus subcarpetas.': 'BlueDot will also look for new photos inside its subfolders.',
+    'Usa Transfer & Tagging como servidor FTP. Para la Sony α7R III, copia sus datos de conexión y selecciona Secure Protocol = Off. Después de fotografiar, envía las imágenes desde FTP Transfer.': 'Use Transfer & Tagging as the FTP server. For the Sony α7R III, copy its connection details and set Secure Protocol = Off. After taking photos, send the images from FTP Transfer.',
+    'Usa una red privada, como el punto de acceso del teléfono; FTP sin seguridad no cifra las credenciales ni las imágenes.': 'Use a private network, such as your phone hotspot; unencrypted FTP does not protect your login or photos.',
+    'transfiere la foto con una app receptora compatible con FTPS y después toca': 'transfer the photo with an FTPS-compatible receiver app, then tap',
+    'La cámara y el teléfono deben estar conectados a la misma red. Mantén BlueDot en primer plano mientras recibes fotos.': 'The camera and phone must be on the same network. Keep BlueDot in the foreground while receiving photos.',
     'Aplicar a todas': 'Apply to all', 'IA · STREET': 'AI · STREET', 'ANTES · ORIGINAL': 'BEFORE · ORIGINAL',
     'Mantén pulsado para ver original · Pellizca para zoom': 'Press and hold to see the original · Pinch to zoom',
     '✦ Ideas IA para tu foto': '✦ AI ideas for your photo', 'Ajustes IA %': 'AI strength %', 'Compartir ↗': 'Share ↗',
@@ -41,7 +61,9 @@
     'Texto libre': 'Custom text', 'Desactivar': 'Turn off', '+ EXIF': '+ EXIF', 'IA': 'AI', 'Manual': 'Manual',
     'Efectos': 'Effects', 'Nitidez': 'Sharpness', 'Mezcla': 'Blend', 'Compartir Redes HD / Guardar': 'Share Social HD / Save',
     'Todas': 'All', 'EDITOR DE VÍDEO': 'VIDEO EDITOR', 'IA rápida': 'Quick AI', 'Auto / PP Off': 'Auto / PP Off',
-    '16:9 Orig': '16:9 Original', 'Giro 0°': 'Rotate 0°', 'CINE · AUTO · 1.0×': 'CINE · AUTO · 1.0×',
+    'Giro 0°': 'Rotate 0°', 'CINE · AUTO · 1.0×': 'CINE · AUTO · 1.0×',
+    '16:9 Horizontal': '16:9 Landscape', '9:16 Vertical': '9:16 Portrait',
+    '4:5 Vertical': '4:5 Portrait', '5:4 Horizontal': '5:4 Landscape',
     'Arrastra para reencuadrar · Gira con el botón de arriba · Mantén pulsado para original': 'Drag to reframe · Rotate with the button above · Press and hold for the original',
     'CLIP 00:00.0': 'CLIP 00:00.0', '⟦ Marcar inicio': '⟦ Mark start', 'Marcar fin ⟧': 'Mark end ⟧',
     'Restablecer': 'Reset', '✦ IA Auto Balance': '✦ AI Auto Balance', 'Dream / Glow': 'Dream / Glow',
@@ -72,7 +94,7 @@
     'Toca para abrir Instagram, WhatsApp o guardar en tu galería.': 'Tap to share to Instagram or WhatsApp, or save to your device.',
     'Toca para abrir Instagram o guardar en tu galería.': 'Tap to share to Instagram or save to your device.',
     'Redes HD: resolución y nitidez óptimas para IG/WhatsApp': 'Social HD: optimized resolution and sharpness for Instagram and WhatsApp',
-    'Full 42MP: RAW Malvar 5×5 + JPEG 100% (20–35 MB)': 'Full 42 MP: Malvar 5×5 RAW + 100% JPEG (20–35 MB)',
+    'Resolución original: JPEG al 100%': 'Original resolution: 100% JPEG',
     'Master PNG: resolución 42.4 MP completa sin compresión': 'Master PNG: full 42.4 MP resolution, lossless',
     'Selecciona archivos de vídeo MP4 o MOV.': 'Choose MP4 or MOV video files.',
     'Recorte restablecido al vídeo completo': 'Trim reset to the full video',
@@ -111,6 +133,7 @@
     [/^Foto lista en (.+)$/, 'Photo ready · $1'],
     [/^(\d+) fotos listas en (.+)$/, '$1 photos ready · $2'],
     [/^([0-9]+) fotos guardadas \((.+)\)$/, '$1 photos saved ($2)'],
+    [/^([0-9]+) fotos recibidas y añadidas al carrete$/, '$1 photos received and added to the filmstrip'],
     [/^Perfil cámara: (.+)$/, 'Camera profile: $1'],
     [/^Orientación del vídeo: ([-+]?\d+)°$/, 'Video rotation: $1°'],
     [/^Inicio del clip: (.+)$/, 'Clip start: $1'],
@@ -135,8 +158,10 @@
 
   const textSource = new WeakMap();
   const textOutput = new WeakMap();
+  const textLanguage = new WeakMap();
   const attrSource = new WeakMap();
   const attrOutput = new WeakMap();
+  const attrLanguage = new WeakMap();
   let applying = false;
 
   function translatePattern(value, lang) {
@@ -148,6 +173,7 @@
     } else {
       const reversePatterns = [
         [/^Rotate ([-+]?\d+)°$/, 'Giro $1°'],
+        [/^([0-9]+) photos received and added to the filmstrip$/, '$1 fotos recibidas y añadidas al carrete'],
         [/^Video saved: (.+)$/, 'Vídeo guardado: $1'],
         [/^Processing photo (\d+) of (\d+)…$/, 'Procesando foto $1 de $2…'],
         [/^Composing layer (\d+)\/(\d+): (.+)…$/, 'Componiendo capa $1/$2: $3…'],
@@ -187,11 +213,12 @@
   function visitText(node, externalChange) {
     if (node.parentElement && node.parentElement.closest('[data-no-translate]')) return;
     const current = node.nodeValue;
-    if (textOutput.get(node) === current) return;
+    if (textOutput.get(node) === current && textLanguage.get(node) === language) return;
     const source = externalChange || !textSource.has(node) ? current : textSource.get(node);
     textSource.set(node, source);
     const output = translate(source, language);
     textOutput.set(node, output);
+    textLanguage.set(node, language);
     if (output !== current) node.nodeValue = output;
   }
 
@@ -203,13 +230,19 @@
       if (!el.hasAttribute(name)) continue;
       let sources = attrSource.get(el);
       let outputs = attrOutput.get(el);
-      if (!sources) { sources = {}; attrSource.set(el, sources); outputs = {}; attrOutput.set(el, outputs); }
+      let languages = attrLanguage.get(el);
+      if (!sources) {
+        sources = {}; attrSource.set(el, sources);
+        outputs = {}; attrOutput.set(el, outputs);
+        languages = {}; attrLanguage.set(el, languages);
+      }
       const current = el.getAttribute(name);
-      if (outputs[name] === current) continue;
+      if (outputs[name] === current && languages[name] === language) continue;
       const source = Object.prototype.hasOwnProperty.call(sources, name) ? sources[name] : current;
       sources[name] = source;
       const output = translate(source, language);
       outputs[name] = output;
+      languages[name] = language;
       if (output !== current) el.setAttribute(name, output);
     }
     if (isLanguageToggle) {
