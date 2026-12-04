@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bluedot-v79';
+const CACHE_NAME = 'bluedot-v80';
 const ASSETS = [
   './',
   './index.html',

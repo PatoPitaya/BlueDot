@@ -2757,7 +2757,98 @@
 
   // ---------- Full-Resolution Export & Web Share API ----------
 
+  function getCanvasLuminanceSummary(canvas) {
+    try {
+      const probe = document.createElement('canvas');
+      probe.width = 12;
+      probe.height = 12;
+      const ctx = probe.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      ctx.drawImage(canvas, 0, 0, 12, 12);
+      const pixels = ctx.getImageData(0, 0, 12, 12).data;
+      let total = 0;
+      let brightest = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const luma = (pixels[i] * 0.2126) + (pixels[i + 1] * 0.7152) + (pixels[i + 2] * 0.0722);
+        total += luma;
+        if (luma > brightest) brightest = luma;
+      }
+      probe.width = 0;
+      probe.height = 0;
+      return { average: total / 144, brightest };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function recoverExportFromVisiblePreview(photo) {
+    const layered = window.BlueDotLayers && window.BlueDotLayers.hasActiveMultiLayers(photo);
+    const source = layered ? layerCompositeCanvas : previewCanvas;
+    if (!source || !source.width || !source.height) return null;
+    const signal = getCanvasLuminanceSummary(source);
+    if (!signal || signal.average < 8 || signal.brightest < 18) return null;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = source.width;
+    canvas.height = source.height;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) return null;
+    ctx.drawImage(source, 0, 0);
+    const mimeType = exportProfile === 'png' ? 'image/png' : 'image/jpeg';
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, mimeType, 0.98));
+    canvas.width = 0;
+    canvas.height = 0;
+    return blob ? { blob, width: source.width, height: source.height } : null;
+  }
+
+  async function renderSocialPreviewToFile(photo, onProgress) {
+    if (isComparing) exitCompare();
+    const layered = window.BlueDotLayers && window.BlueDotLayers.hasActiveMultiLayers(photo);
+    const source = layered ? layerCompositeCanvas : previewCanvas;
+    const signal = source && getCanvasLuminanceSummary(source);
+    if (!source || !source.width || !source.height || !signal || (signal.average < 2.5 && signal.brightest < 8)) {
+      throw new Error('La vista editada no está disponible para exportar. Vuelve a abrir la foto.');
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = source.width;
+    canvas.height = source.height;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) throw new Error('No se pudo preparar la imagen para compartir.');
+    ctx.drawImage(source, 0, 0);
+    const blob = await window.BlueDotEngine.finalizeCanvasBlob(
+      canvas,
+      canvas.width,
+      canvas.height,
+      'social',
+      0.95,
+      {
+        stampEnabled: photo.stampEnabled !== false,
+        stampOpacity: 0.80,
+        customLogoImg,
+        frameEnabled: !!photo.frameEnabled,
+        frameStyle: photo.frameStyle || 'ivory',
+        frameTitle: (photo.frameTitle || '').trim(),
+        exif: photo.exif || null,
+        fileLastModified: (photo.file && photo.file.lastModified) || Date.now()
+      },
+      false
+    );
+    if (window.BlueDotEngine.lastExportWasBlank || !blob) {
+      throw new Error('La imagen quedó vacía al prepararla. Vuelve a abrir la foto e inténtalo otra vez.');
+    }
+    if (typeof onProgress === 'function') onProgress(100);
+    const outName = buildOutputFilename(photo);
+    const dim = window.BlueDotEngine.computeSocialDimensions(source.width, source.height, 'social');
+    const file = new File([blob], outName, { type: blob.type || 'image/jpeg', lastModified: Date.now() });
+    file._telemetry = `${((dim.width * dim.height) / 1000000).toFixed(1)} MP · ${dim.width}×${dim.height} · Redes HD`;
+    return file;
+  }
+
   async function renderPhotoToFile(photo, onProgress) {
+    if (exportProfile === 'social' && photo === photos[activeIndex]) {
+      return renderSocialPreviewToFile(photo, onProgress);
+    }
     const isRawSrc = !!(window.BlueDotRaw && window.BlueDotRaw.isRawFile(photo.file));
     const useFullRaw = isRawSrc && exportProfile !== 'social';
     let loaded;
@@ -2900,7 +2991,7 @@
           fileLastModified: (photo.file && photo.file.lastModified) || Date.now()
         }
       };
-      const blob = window.BlueDotLayers
+      let blob = window.BlueDotLayers
         ? await window.BlueDotLayers.compositeExport(eng, exportSourceImg, photo, exportOpts, (i, total, name) => {
             exportStatus.textContent = `Componiendo capa ${i}/${total}: ${name}…`;
             if (typeof onProgress === 'function') {
@@ -2908,12 +2999,23 @@
             }
           })
         : await eng.exportFullResolution(exportSourceImg, photo.presetId, photo.intensity, exportOpts);
+      let recoveredPreview = null;
+      if (window.BlueDotEngine.lastExportWasBlank) {
+        recoveredPreview = await recoverExportFromVisiblePreview(photo);
+        if (recoveredPreview) {
+          blob = recoveredPreview.blob;
+        } else {
+          throw new Error('La exportación quedó vacía. Vuelve a abrir la foto y prueba otra vez.');
+        }
+      }
       if (typeof onProgress === 'function') onProgress(100);
       const outName = buildOutputFilename(photo);
-      const mimeType = exportProfile === 'png' ? 'image/png' : 'image/jpeg';
+      const mimeType = blob.type || (exportProfile === 'png' ? 'image/png' : 'image/jpeg');
       const mb = (blob.size / (1024 * 1024)).toFixed(1);
       const file = new File([blob], outName, { type: mimeType, lastModified: Date.now() });
-      file._telemetry = `${mp} MP · ${dim.width}×${dim.height} · ${mb} MB`;
+      file._telemetry = recoveredPreview
+        ? `Recuperación de vista previa · ${recoveredPreview.width}×${recoveredPreview.height}`
+        : `${mp} MP · ${dim.width}×${dim.height} · ${mb} MB`;
       return file;
     } finally {
       if (socialScaledCanvas) {

@@ -3899,6 +3899,7 @@
     }
 
     exportFullResolution(img, presetId, intensity, qualityOrOptions) {
+      global.BlueDotEngine.lastExportWasBlank = false;
       const opts = typeof qualityOrOptions === 'object' && qualityOrOptions !== null
         ? qualityOrOptions
         : { quality: qualityOrOptions };
@@ -4599,6 +4600,24 @@
       } else if (exportProfile === 'social' && forceScreenSharpen) {
         applyScreenOutputSharpen(finalCanvas, 0.28);
       }
+      const probe = document.createElement('canvas');
+      probe.width = 12;
+      probe.height = 12;
+      const probeCtx = probe.getContext('2d', { willReadFrequently: true });
+      let totalLuma = 0;
+      let brightestLuma = 0;
+      if (probeCtx) {
+        probeCtx.drawImage(finalCanvas, 0, 0, 12, 12);
+        const pixels = probeCtx.getImageData(0, 0, 12, 12).data;
+        for (let i = 0; i < pixels.length; i += 4) {
+          const luma = (pixels[i] * 0.2126) + (pixels[i + 1] * 0.7152) + (pixels[i + 2] * 0.0722);
+          totalLuma += luma;
+          if (luma > brightestLuma) brightestLuma = luma;
+        }
+      }
+      probe.width = 0;
+      probe.height = 0;
+      global.BlueDotEngine.lastExportWasBlank = !!probeCtx && (totalLuma / 144 < 2.5) && brightestLuma < 8;
       finalCanvas = applyEditorialBrandingToCanvas(finalCanvas, branding);
       if (exportProfile === 'png') {
         return await canvasToPngBlob(finalCanvas);
