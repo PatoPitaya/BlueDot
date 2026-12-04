@@ -2,7 +2,7 @@
 
 Última actualización: **2026-12-04**
 Repo: `D:\Aplicaciones\BlueDot.APP` (repositorio Git anidado, remoto `PatoPitaya/BlueDot`)
-Estado: la última actualización está publicada en `origin/main`; Render debe desplegarla automáticamente. Validación actual: **54 checks estáticos, 74 con HTTP local**.
+Estado: la última actualización está publicada en `origin/main`; Render debe desplegarla automáticamente. Validación actual: **55 checks estáticos, 75 con HTTP local**.
 
 ---
 
@@ -86,7 +86,7 @@ cd "D:\Aplicaciones\BlueDot.APP"
 python validar_v13.py
 ```
 
-Salida esperada: `54 checks · 0 failure(s)`.
+Salida esperada: `55 checks · 0 failure(s)`.
 
 ### Foto de prueba usada en smoke tests
 
@@ -122,7 +122,7 @@ raw_decoder.js → webgl_engine.js → inpaint_engine.js → layer_compositor.js
 | `webgl_engine.js` | Shader GLSL ES 1.00, pipeline, preview/thumbnails/export por tiles |
 | `layer_compositor.js` | Capas, máscaras, mezcla y export multi-capa |
 | `video_app.js` / `video_webgl.js` / `video_exporter.js` | Editor de vídeo |
-| `sw.js` | **Único** manifiesto de caché (`CACHE_NAME` actual: `bluedot-v69`) |
+| `sw.js` | **Único** manifiesto de caché (`CACHE_NAME` actual: `bluedot-v70`) |
 | `validar_v13.py` | Checks estáticos y HTTP |
 | `manifest.json` | PWA, colores marfil/oscuros |
 
@@ -425,7 +425,7 @@ Probar con la foto de test:
 ### 6.5 P4 · Caché y commit
 
 - Si se toca cualquier asset cacheado, **subir `CACHE_NAME`** en `sw.js` por encima de `bluedot-v59`.
-- Ejecutar `python validar_v13.py` → `54 checks · 0 failure(s)`.
+- Ejecutar `python validar_v13.py` → `55 checks · 0 failure(s)`.
 - Smoke test en navegador con 0 errores de consola.
 - **No commitear sin que el usuario lo pida.** El usuario autorizó publicar las actualizaciones de BlueDot en GitHub para que Render las despliegue.
 
@@ -591,4 +591,4 @@ git -C "D:\Aplicaciones\BlueDot.APP" diff --stat
 - Validación de endpoint sin coste: HTTP 400 esperado para una solicitud sin fotogramas, lo que confirma que la petición llega al handler.
 - Prueba de modelo: Supabase llegó a OpenAI, pero OpenAI respondió que la cuenta no tiene créditos disponibles. La UI presenta un mensaje en español y mantiene las ideas locales. Para activar análisis cloud, el usuario debe añadir crédito a la cuenta de OpenAI; no pedir ni recibir la clave por chat.
 - Selector de idioma: `i18n.js` traduce la interfaz española al inglés, incluyendo textos dinámicos y ayudas accesibles; `bluedot-language` persiste el idioma elegido.
-- Última caché: `bluedot-v69` (incluye la interfaz bilingüe, ya incluida en la publicación más reciente).
+- Última caché: `bluedot-v70` (corrige el ciclo infinito del observador de idioma).

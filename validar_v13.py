@@ -401,6 +401,12 @@ def check_editor_ui() -> None:
     else:
         fail("English copy / language switch labels")
 
+    if ("observer.observe(document.body, { childList: true, subtree: true, characterData: true })" in i18n
+            and "if (el.getAttribute('aria-label') !== label)" in i18n):
+        ok("language observer avoids attribute mutation loops")
+    else:
+        fail("language observer mutation-loop guard")
+
 
 def check_http(assets: list[str], base_url: str) -> None:
     base = base_url.rstrip("/") + "/"

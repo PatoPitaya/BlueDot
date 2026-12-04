@@ -184,11 +184,11 @@
     return lead + translated + tail;
   }
 
-  function visitText(node) {
+  function visitText(node, externalChange) {
     if (node.parentElement && node.parentElement.closest('[data-no-translate]')) return;
     const current = node.nodeValue;
     if (textOutput.get(node) === current) return;
-    const source = textSource.has(node) ? textSource.get(node) : current;
+    const source = externalChange || !textSource.has(node) ? current : textSource.get(node);
     textSource.set(node, source);
     const output = translate(source, language);
     textOutput.set(node, output);
@@ -214,10 +214,11 @@
     }
     if (isLanguageToggle) {
       const code = el.querySelector('[data-language-code]');
-      if (code) code.textContent = language.toUpperCase();
+      if (code && code.textContent !== language.toUpperCase()) code.textContent = language.toUpperCase();
       const label = language === 'es' ? 'Cambiar a English' : 'Switch to Español';
-      el.setAttribute('aria-label', label);
-      el.setAttribute('title', language === 'es' ? 'Cambiar idioma' : 'Change language');
+      const title = language === 'es' ? 'Cambiar idioma' : 'Change language';
+      if (el.getAttribute('aria-label') !== label) el.setAttribute('aria-label', label);
+      if (el.getAttribute('title') !== title) el.setAttribute('title', title);
     }
   }
 
@@ -268,15 +269,14 @@
       if (applying) return;
       applying = true;
       for (const record of records) {
-        if (record.type === 'characterData') visitText(record.target);
+        if (record.type === 'characterData') visitText(record.target, true);
         else {
           record.addedNodes && record.addedNodes.forEach((node) => visitTree(node));
-          if (record.type === 'attributes') visitElement(record.target);
         }
       }
       applying = false;
     });
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: TRANSLATABLE_ATTRIBUTES });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
   }, { once: true });
 
   window.BlueDotI18n = {
