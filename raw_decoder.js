@@ -1134,12 +1134,27 @@
     const canvas = document.createElement('canvas');
     canvas.width = frame.width;
     canvas.height = frame.height;
-    const context = canvas.getContext('2d', { alpha: false });
+    const context = canvas.getContext('2d', { alpha: false, willReadFrequently: wantFullRes });
     if (!context) throw new Error('No se pudo preparar la imagen RAW.');
     const pixels = frame.data instanceof Uint8ClampedArray
       ? frame.data
       : new Uint8ClampedArray(frame.data);
     context.putImageData(new ImageData(pixels, frame.width, frame.height), 0, 0);
+    if (wantFullRes) {
+      return {
+        img: canvas,
+        blob: null,
+        revoke: () => {
+          canvas.width = 0;
+          canvas.height = 0;
+        },
+        isRaw: true,
+        fullRes: frame.source !== 'preview',
+        rawMode: frame.source === 'preview' ? 'RAW · vista de cámara' : 'RAW · resolución completa',
+        exif: developedExif
+      };
+    }
+
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.98));
     canvas.width = 0;
     canvas.height = 0;
@@ -1151,10 +1166,8 @@
       blob: loaded.blob,
       revoke: loaded.revoke,
       isRaw: true,
-      fullRes: !!wantFullRes,
-      rawMode: frame.source === 'preview'
-        ? 'RAW · vista de cámara'
-        : (wantFullRes ? 'RAW · resolución completa' : 'RAW · revelado avanzado'),
+      fullRes: false,
+      rawMode: frame.source === 'preview' ? 'RAW · vista de cámara' : 'RAW · revelado avanzado',
       exif: developedExif
     };
   }

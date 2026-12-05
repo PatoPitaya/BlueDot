@@ -401,6 +401,7 @@
     uniform float u_ortonGlow;
     uniform float u_radialLight;
     uniform float u_fxHdr;
+    uniform float u_editorialMode;
     uniform float u_fxDream;
 
     // Halation, Grain & Animated Dithering
@@ -664,11 +665,34 @@
         dot(fastTapDisplay(texture2D(u_video, clamp(frameUV + vec2(0.0, -stepUV.y), 0.001, 0.999)).rgb, u_camProfile), REC709)
       );
       float lum = dot(col, REC709);
-      float sh = (1.0 - smoothstep(0.02, 0.45, lum)) * 0.22;
-      float hi = smoothstep(0.62, 0.98, lum) * 0.14;
-      float det = clamp((lum - avgL) * 0.65, -0.16, 0.20);
+      float sh = (1.0 - smoothstep(0.10, 0.56, lum)) * smoothstep(0.025, 0.15, lum) * 0.075;
+      float hi = smoothstep(0.68, 0.98, lum) * 0.055;
+      float sourceLum = dot(fastTapDisplay(texture2D(u_video, frameUV).rgb, u_camProfile), REC709);
+      float det = clamp((sourceLum - avgL) * 0.22, -0.028, 0.028) * smoothstep(0.10, 0.30, lum);
       float targetLum = clamp(lum + (sh - hi + det) * amount, 0.0, 1.0);
-      return clamp(col * clamp(targetLum / max(lum, 0.002), 0.5, 2.2), 0.0, 1.0);
+      float headroom = 1.0 / max(max(col.r, max(col.g, col.b)), 0.01);
+      return col * min(headroom, clamp(targetLum / max(lum, 0.002), 0.87, 1.24));
+    }
+
+    vec3 applyVideoEditorialGrade(vec3 col, vec2 uv) {
+      float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      if (u_editorialMode < 1.5) {
+        float subject = 1.0 - smoothstep(0.12, 0.52, length((uv - vec2(0.5, 0.47)) * vec2(1.0, 0.86)));
+        float foreground = smoothstep(0.52, 0.97, uv.y) * (1.0 - subject);
+        float mid = smoothstep(0.04, 0.27, lum) * (1.0 - smoothstep(0.60, 0.96, lum));
+        vec3 graded = col * (1.0 + subject * mid * 0.14 - foreground * 0.17);
+        graded *= mix(vec3(0.93, 1.0, 1.04), vec3(1.03, 1.0, 0.97), subject);
+        return clamp(graded, 0.0, 1.0);
+      }
+
+      float top = 1.0 - smoothstep(0.24, 0.73, uv.y);
+      float sky = top * smoothstep(0.13, 0.58, lum);
+      float horizonDelta = (uv.y - 0.40) * 5.0;
+      float horizon = exp(-horizonDelta * horizonDelta);
+      vec3 dusk = col + (1.0 - col) * vec3(0.14, 0.045, 0.12) * sky;
+      dusk = mix(dusk, dusk * vec3(0.92, 0.95, 1.09), 0.4 * top * (1.0 - horizon));
+      dusk += (1.0 - dusk) * vec3(0.13, 0.05, 0.005) * sky * horizon;
+      return clamp(dusk, 0.0, 1.0);
     }
 
     vec3 applyVideoDreamGlow(vec3 col, vec2 frameUV, float amount) {
@@ -710,6 +734,7 @@
 
       // 4. Spatial Masks (Subject Pop, Sky Drama, Orton, Radial Light) + HDR / Dream Glow
       graded = applySpatialMasks(graded, v_texCoord, frameUV);
+      if (u_editorialMode > 0.5) graded = applyVideoEditorialGrade(graded, frameUV);
       if (u_fxHdr > 0.005) {
         graded = applyVideoHdr(graded, frameUV, clamp(u_fxHdr, 0.0, 1.0));
       }
@@ -878,6 +903,7 @@
         radialLight:      gl.getUniformLocation(program, 'u_radialLight'),
         fxHdr:            gl.getUniformLocation(program, 'u_fxHdr'),
         fxDream:          gl.getUniformLocation(program, 'u_fxDream'),
+        editorialMode:    gl.getUniformLocation(program, 'u_editorialMode'),
         halation:         gl.getUniformLocation(program, 'u_halation'),
         halationTint:     gl.getUniformLocation(program, 'u_halationTint'),
         grain:            gl.getUniformLocation(program, 'u_grain'),
@@ -1129,6 +1155,7 @@
       gl.uniform1f(this.uniforms.ortonGlow, clamp(ortonGlow, 0.0, 1.0));
       gl.uniform1f(this.uniforms.radialLight, clamp(radialLight, 0.0, 1.0));
       gl.uniform1f(this.uniforms.fxHdr, clamp(typeof options.fxHdr === 'number' ? options.fxHdr : 0.0, 0.0, 1.0));
+      gl.uniform1f(this.uniforms.editorialMode, options.editorialMode || 0);
       gl.uniform1f(this.uniforms.fxDream, clamp(typeof options.fxDream === 'number' ? options.fxDream : 0.0, 0.0, 1.0));
 
       gl.uniform1f(this.uniforms.halation, (preset.halation || 0.0) * intensity);

@@ -70,6 +70,10 @@
   const trimEndHandle      = document.getElementById('trim-end-handle');
   const videoOptDrawer     = document.getElementById('video-opt-drawer');
   const vidAutoBtn         = document.getElementById('vid-auto-btn');
+  const videoEditorialButtons = [
+    [document.getElementById('vid-editorial-wildlife'), 1],
+    [document.getElementById('vid-editorial-sunset'), 3]
+  ];
   const vidPopBtn          = document.getElementById('vid-pop-btn');
   const vidOrtonBtn        = document.getElementById('vid-orton-btn');
   const vidIbisBtn         = document.getElementById('vid-ibis-btn');
@@ -251,6 +255,7 @@
       ibisEnabled: false,
       fxHdr: 0.0,
       fxDream: 0.0,
+      editorialMode: 0,
       videoQuality: 'social',
       trimStart: 0,
       trimEnd: 0,
@@ -405,6 +410,7 @@
       radialLight: clip.radialLight,
       fxHdr: clip.fxHdr,
       fxDream: clip.fxDream,
+      editorialMode: clip.editorialMode,
       time: isPlaying ? performance.now() * 0.001 : (videoEl.currentTime || 0.25)
     });
   }
@@ -476,6 +482,10 @@
     }
 
     vidAutoBtn.classList.toggle('is-active', !!clip.aiAutoEnabled);
+    videoEditorialButtons.forEach(([button, mode]) => {
+      button.classList.toggle('is-active', clip.editorialMode === mode);
+      button.setAttribute('aria-pressed', String(clip.editorialMode === mode));
+    });
     vidPopBtn.classList.toggle('is-active', (clip.subjectPop || 0) > 0.05);
     vidOrtonBtn.classList.toggle('is-active', (clip.ortonGlow || 0) > 0.05);
     vidIbisBtn.classList.toggle('is-active', !!clip.ibisEnabled);
@@ -677,6 +687,7 @@
     optDrawerOpen = true;
     welcomeScreen.classList.add('is-hidden');
     videoEditorScreen.classList.remove('is-hidden');
+    shared().protectEditorFromBack();
     loadActiveClip(0);
     videoFileInput.value = '';
   }
@@ -1001,13 +1012,12 @@
   function applyVideoCloudIdea(clip, idea, index) {
     if (!clip || !idea) return;
     if (presetById[idea.presetId]) clip.presetId = idea.presetId;
-    clip.intensity = boundedIdeaValue(idea, 'intensity', clip.intensity || 1);
-    clip.subjectPop = boundedIdeaValue(idea, 'subjectPop', clip.subjectPop || 0);
-    clip.skyDrama = boundedIdeaValue(idea, 'skyDrama', clip.skyDrama || 0);
-    clip.ortonGlow = boundedIdeaValue(idea, 'ortonGlow', clip.ortonGlow || 0);
-    clip.ortonGlow = Math.max(clip.ortonGlow, boundedIdeaValue(idea, 'fxGlow', 0) * 0.6);
-    clip.fxHdr = boundedIdeaValue(idea, 'fxHdr', clip.fxHdr || 0);
-    clip.fxDream = boundedIdeaValue(idea, 'fxDream', clip.fxDream || 0);
+    clip.intensity = Math.min(0.65, boundedIdeaValue(idea, 'intensity', 0.4));
+    clip.subjectPop = Math.min(0.25, boundedIdeaValue(idea, 'subjectPop', 0));
+    clip.skyDrama = Math.min(0.23, boundedIdeaValue(idea, 'skyDrama', 0));
+    clip.ortonGlow = 0;
+    clip.fxHdr = 0;
+    clip.fxDream = Math.min(0.16, boundedIdeaValue(idea, 'fxDream', 0));
     clip.cloudAiIdeaIndex = index;
     ensureLocalVideoAI(clip);
     if (clips[activeClipIdx] === clip) {
@@ -1060,6 +1070,16 @@
   }
 
   if (videoAiModeBtn) videoAiModeBtn.addEventListener('click', runVideoAIAssist);
+
+  videoEditorialButtons.forEach(([button, mode]) => {
+    button.addEventListener('click', () => {
+      const clip = clips[activeClipIdx];
+      if (!clip) return;
+      clip.editorialMode = clip.editorialMode === mode ? 0 : mode;
+      updateVideoControlsUI();
+      renderCurrentVideoFrame();
+    });
+  });
 
   vidAutoBtn.addEventListener('click', () => {
     const clip = clips[activeClipIdx];
@@ -1263,7 +1283,8 @@
           ortonGlow: clip.ortonGlow,
           radialLight: clip.radialLight,
           fxHdr: clip.fxHdr,
-          fxDream: clip.fxDream
+          fxDream: clip.fxDream,
+          editorialMode: clip.editorialMode
         },
         onProgress: (pct) => {
           const rounded = Math.round(pct);

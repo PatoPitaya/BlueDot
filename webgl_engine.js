@@ -820,6 +820,8 @@
     // Two-Image Fusion, Combinable Dual AI (Luz % + Dark %) & Color/B&W Control
     uniform sampler2D u_image2;
     uniform float u_fusionMode;
+    uniform sampler2D u_editorialMask;
+    uniform vec4 u_editorial; // style, strength, direction of light, sweep angle
     uniform float u_fusionAmount;
     uniform float u_aiLightStrength;
     uniform float u_aiDarkStrength;
@@ -1373,10 +1375,82 @@
       return clamp(col * scale, 0.0, 1.0);
     }
 
+    vec3 applyEditorialGrade(vec3 col, vec3 orig, vec2 uv, vec2 fullUV) {
+      float style = u_editorial.x;
+      float strength = u_editorial.y;
+      const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+      float lum = dot(col, luma);
+      float subject = texture2D(u_editorialMask, fullUV).r;
+
+      if (style < 1.5) {
+        float side = mix(fullUV.x, 1.0 - fullUV.x, u_editorial.z);
+        float shade = smoothstep(0.17, 0.87, 0.53 * side + 0.58 * fullUV.y);
+        float light = 1.0 - smoothstep(0.05, 0.68, length(fullUV - vec2(mix(0.0, 1.0, u_editorial.z), 0.05)));
+        vec3 background = col * mix(vec3(0.79, 0.87, 0.87), vec3(0.98), 1.0 - shade);
+        background += (1.0 - background) * vec3(0.22, 0.14, 0.047) * light * smoothstep(0.05, 0.42, lum);
+        vec2 d = vec2(3.0) / u_tileSize;
+        vec3 across = texture2D(u_image, clamp(uv + vec2(d.x, 0.0), 0.0, 1.0)).rgb +
+                      texture2D(u_image, clamp(uv - vec2(d.x, 0.0), 0.0, 1.0)).rgb;
+        vec3 down = texture2D(u_image, clamp(uv + vec2(0.0, d.y), 0.0, 1.0)).rgb +
+                    texture2D(u_image, clamp(uv - vec2(0.0, d.y), 0.0, 1.0)).rgb;
+        float detail = clamp(dot(orig - (across + down) * 0.25, luma), -0.07, 0.07);
+        float mid = smoothstep(0.04, 0.23, lum) * (1.0 - smoothstep(0.63, 0.98, lum));
+        vec3 focused = col * (1.0 + 0.19 * mid) + detail * 0.42 * mid;
+        focused = mix(vec3(dot(focused, luma)), focused, 1.0 + 0.13 * mid);
+        return clamp(mix(col, mix(background, focused, subject), strength), 0.0, 1.0);
+      }
+
+      if (style < 2.5) {
+        float span = min(320.0, min(u_fullImageSize.x, u_fullImageSize.y) * 0.055);
+        vec2 dir = vec2(cos(u_editorial.w), sin(u_editorial.w)) * (span / u_tileSize);
+        // Convert offsets in the current texture to coordinates in the original image.
+        float det = u_uvAxisX.x * u_uvAxisY.y - u_uvAxisX.y * u_uvAxisY.x;
+        vec2 axis = vec2(dir.x * u_uvAxisY.y - dir.y * u_uvAxisY.x,
+                        u_uvAxisX.x * dir.y - u_uvAxisX.y * dir.x) / max(det, 0.000001);
+        vec2 fullDir = axis.x * u_fullUvAxisX + axis.y * u_fullUvAxisY;
+        vec3 sum = vec3(0.0);
+        float weightSum = 0.0;
+        for (int i = -6; i <= 6; i++) {
+          float p = float(i) / 6.0;
+          float weight = 1.0 - smoothstep(0.24, 0.76, texture2D(u_editorialMask, fullUV + fullDir * p).r);
+          sum += texture2D(u_image, clamp(uv + dir * p, 0.0, 1.0)).rgb * weight;
+          weightSum += weight;
+        }
+        vec3 blur = weightSum > 0.01 ? sum / weightSum : orig;
+        vec3 background = clamp(col + (blur - orig) * 0.88, 0.0, 1.0);
+        background = mix(background, vec3(dot(background, luma)), 0.47) * 0.93;
+        float protect = smoothstep(0.22, 0.72, subject);
+        return mix(col, background, strength * (1.0 - protect));
+      }
+
+      if (style < 3.5) {
+        float top = 1.0 - smoothstep(0.24, 0.73, fullUV.y);
+        float colorSky = smoothstep(0.0, 0.16, max(orig.b - orig.r, orig.r - orig.g));
+        float sky = top * smoothstep(0.13, 0.58, lum) * (0.32 + 0.68 * colorSky);
+        float horizonDelta = (fullUV.y - 0.40) * 5.0;
+        float horizon = exp(-horizonDelta * horizonDelta);
+        vec3 dusk = col + (1.0 - col) * vec3(0.20, 0.057, 0.15) * sky;
+        dusk = mix(dusk, dusk * vec3(0.91, 0.94, 1.12), 0.47 * top * (1.0 - horizon));
+        dusk += (1.0 - dusk) * vec3(0.17, 0.065, 0.008) * sky * horizon;
+        float foreground = smoothstep(0.42, 0.88, fullUV.y) * smoothstep(0.04, 0.42, lum);
+        dusk = mix(dusk, col * vec3(1.13, 1.035, 0.94), foreground * 0.66);
+        return clamp(mix(col, dusk, strength), 0.0, 1.0);
+      }
+
+      return col;
+    }
+
     // Two-Image Fusion for Motion + Sharp Subject & Double Exposures
     vec3 applyImageFusion(vec3 col1, vec2 imgUV, vec2 fullUV) {
       vec3 col2 = texture2D(u_image2, imgUV).rgb;
       float amt = clamp(u_fusionAmount, 0.0, 1.0);
+
+      if (u_editorial.x > 3.5) {
+        float shape = smoothstep(0.11, 0.82, texture2D(u_editorialMask, fullUV).r);
+        float l2 = dot(col2, vec3(0.2126, 0.7152, 0.0722));
+        vec3 warm = mix(col2 * vec3(1.10, 0.94, 0.74), col2, smoothstep(0.55, 0.95, l2) * 0.65);
+        return 1.0 - (1.0 - col1) * (1.0 - clamp(warm, 0.0, 1.0) * (shape * amt * u_editorial.y));
+      }
 
       if (u_fusionMode < 1.5) {
         // Mode 1: "Sujeto Nítido" — preserves crisp edges & painted mask from Photo 1 while blending motion trails from Photo 2
@@ -1624,17 +1698,13 @@
       }
       avgLum /= 8.0;
       float lum = dot(col, REC709);
-      float shLift = (1.0 - smoothstep(0.02, 0.45, lum)) * smoothstep(0.004, 0.028, lum) * 0.24;
-      float hiPull = smoothstep(0.60, 0.98, lum) * 0.16;
-      float localDetail = clamp((lum - avgLum) * 0.72, -0.18, 0.22);
+      float shLift = (1.0 - smoothstep(0.10, 0.56, lum)) * smoothstep(0.025, 0.15, lum) * 0.075;
+      float hiPull = smoothstep(0.68, 0.98, lum) * 0.055;
+      float sourceLum = dot(texture2D(u_image, imgUV).rgb, REC709);
+      float localDetail = clamp((sourceLum - avgLum) * 0.22, -0.028, 0.028) * smoothstep(0.10, 0.30, lum);
       float targetLum = clamp(lum + (shLift - hiPull + localDetail) * amount, 0.0, 1.0);
-      vec3 hdr = clamp(col * clamp(targetLum / max(lum, 0.002), 0.5, 2.2), 0.0, 1.0);
-      float hLum = dot(hdr, REC709);
-      float maxC = max(hdr.r, max(hdr.g, hdr.b));
-      float minC = min(hdr.r, min(hdr.g, hdr.b));
-      float sat = maxC > 0.02 ? (maxC - minC) / maxC : 0.0;
-      hdr = clamp(mix(vec3(hLum), hdr, 1.0 + amount * 0.30 * (1.0 - sat * 0.6)), 0.0, 1.0);
-      return hdr;
+      float headroom = 1.0 / max(max(col.r, max(col.g, col.b)), 0.01);
+      return col * min(headroom, clamp(targetLum / max(lum, 0.002), 0.87, 1.24));
     }
 
     vec3 applyFilmModeFx(vec3 col, float amount) {
@@ -1693,7 +1763,7 @@
       const vec3 REC709 = vec3(0.2126, 0.7152, 0.0722);
       const float GOLDEN = 2.39996323;
       vec3 bloom = vec3(0.0);
-      float wSum = 0.001;
+      float wSum = 0.0;
       for (int i = 0; i < 10; i++) {
         float fi = float(i);
         float nr = 0.25 + 0.75 * sqrt((fi + 0.5) / 10.0);
@@ -1701,17 +1771,16 @@
         vec2 off = vec2(cos(ang), sin(ang)) * (nr * radUV);
         vec3 s = texture2D(u_image, clamp(imgUV + off, 0.001, 0.999)).rgb;
         float sl = dot(s, REC709);
-        float wHi = smoothstep(0.42, 0.90, sl) * exp(-nr * nr * 1.7);
-        bloom += s * wHi;
-        wSum += wHi;
+        float weight = exp(-nr * nr * 1.7);
+        bloom += s * smoothstep(0.68, 0.98, sl) * weight;
+        wSum += weight;
       }
       vec3 glow = bloom / wSum;
       float maxC = max(col.r, max(col.g, col.b));
       float minC = min(col.r, min(col.g, col.b));
       float sat = maxC > 0.02 ? (maxC - minC) / maxC : 0.0;
       float neonGuard = 1.0 - smoothstep(0.45, 0.85, sat) * 0.52;
-      vec3 screenGlow = 1.0 - (1.0 - col) * (1.0 - glow * vec3(1.04, 0.99, 0.93) * (0.78 * neonGuard));
-      return clamp(mix(col, screenGlow, amount * 0.88), 0.0, 1.0);
+      return col + (1.0 - col) * glow * (amount * 0.28 * neonGuard);
     }
 
     vec3 applyDreamingFx(vec3 col, vec2 imgUV, float amount) {
@@ -1931,6 +2000,9 @@
       if (u_radialLight > 0.005) {
         graded = applyRadialLight(graded, fullUV, clamp(u_radialLight, 0.0, 1.0));
       }
+      if (u_editorial.x > 0.5 && u_editorial.x < 3.5 && u_editorial.y > 0.005) {
+        graded = applyEditorialGrade(graded, orig, imgUV, fullUV);
+      }
 
       // Halation (primary + optional secondary blend + Film mode halation accent)
       float h1 = u_halation * clamp(u_intensity, 0.0, 1.0);
@@ -2097,6 +2169,8 @@
       showMaskTint: gl.getUniformLocation(program, 'u_showMaskTint'),
       image2: gl.getUniformLocation(program, 'u_image2'),
       fusionMode: gl.getUniformLocation(program, 'u_fusionMode'),
+      editorialMask: gl.getUniformLocation(program, 'u_editorialMask'),
+      editorial: gl.getUniformLocation(program, 'u_editorial'),
       fusionAmount: gl.getUniformLocation(program, 'u_fusionAmount'),
       aiLightStrength: gl.getUniformLocation(program, 'u_aiLightStrength'),
       aiDarkStrength: gl.getUniformLocation(program, 'u_aiDarkStrength'),
@@ -2137,6 +2211,7 @@
     gl.uniform1i(uniforms.lut2, 2);
     gl.uniform1i(uniforms.sharpMask, 3);
     gl.uniform1i(uniforms.image2, 4);
+    gl.uniform1i(uniforms.editorialMask, 5);
 
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     const lutTextures = {};
@@ -2189,6 +2264,15 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
 
+    const editorialTexture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, editorialTexture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 1, 1, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, new Uint8Array([0]));
+
     const maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
 
     return {
@@ -2200,6 +2284,7 @@
       imageTexture,
       maskTexture,
       image2Texture,
+      editorialTexture,
       maxTextureSize
     };
   }
@@ -2359,6 +2444,93 @@
     pipe.gl.uniform1f(pipe.uniforms.highlightRolloff, look.rolloff);
     applyManualToneUniforms(pipe, opts);
     return look;
+  }
+
+  function buildEditorialMask(rgba, width, height, subject) {
+    const scale = Math.min(1, 72 / Math.max(width, height));
+    const w = Math.max(8, Math.round(width * scale));
+    const h = Math.max(8, Math.round(height * scale));
+    const size = w * h;
+    const image = new Uint8Array(size * 3);
+    const foreground = new Float32Array(size).fill(Infinity);
+    const background = new Float32Array(size).fill(Infinity);
+    const face = subject.portraitMode > 0;
+    const cx = clamp(subject.subjectX, 0.12, 0.88);
+    const cy = clamp(subject.subjectY + (face ? 0.08 : 0), 0.12, 0.88);
+    const rx = clamp(face ? subject.faceRect[2] * 0.99 : 0.24, 0.14, 0.36);
+    const ry = clamp(face ? subject.faceRect[3] * 1.3 : 0.34, 0.21, 0.43);
+    let leftLight = 0;
+    let rightLight = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const u = (x + 0.5) / w;
+        const v = (y + 0.5) / h;
+        const i = y * w + x;
+        const src = (Math.floor(v * height) * width + Math.floor(u * width)) * 4;
+        image[i * 3] = rgba[src];
+        image[i * 3 + 1] = rgba[src + 1];
+        image[i * 3 + 2] = rgba[src + 2];
+        const distance = Math.hypot((u - cx) / rx, (v - cy) / ry);
+        if (distance < 0.30) foreground[i] = 0;
+        if (distance > 1.28) background[i] = 0;
+        if (v < 0.33) {
+          const light = 0.2126 * rgba[src] + 0.7152 * rgba[src + 1] + 0.0722 * rgba[src + 2];
+          if (u < 0.36) leftLight += light;
+          if (u > 0.64) rightLight += light;
+        }
+      }
+    }
+
+    foreground[Math.floor(cy * h) * w + Math.floor(cx * w)] = 0;
+
+    // Let each seed spread through similar colors. Strong color edges slow the spread.
+    function relax(i, neighbor) {
+      const a = i * 3;
+      const b = neighbor * 3;
+      const step = 1 + (Math.abs(image[a] - image[b]) + Math.abs(image[a + 1] - image[b + 1]) +
+        Math.abs(image[a + 2] - image[b + 2])) * 0.095;
+      foreground[i] = Math.min(foreground[i], foreground[neighbor] + step);
+      background[i] = Math.min(background[i], background[neighbor] + step);
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x;
+          if (x > 0) relax(i, i - 1);
+          if (y > 0) relax(i, i - w);
+        }
+      }
+      for (let y = h - 1; y >= 0; y--) {
+        for (let x = w - 1; x >= 0; x--) {
+          const i = y * w + x;
+          if (x < w - 1) relax(i, i + 1);
+          if (y < h - 1) relax(i, i + w);
+        }
+      }
+    }
+
+    const pixels = new Uint8Array(size);
+    for (let i = 0; i < size; i++) {
+      const similarity = background[i] / Math.max(1, foreground[i] + background[i]);
+      const t = clamp((similarity - 0.24) / 0.52, 0, 1);
+      pixels[i] = Math.round(t * t * (3 - 2 * t) * 255);
+    }
+    return { width: w, height: h, pixels, lightSide: rightLight > leftLight * 1.03 ? 1 : 0 };
+  }
+
+  function applyEditorialUniforms(pipe, opts) {
+    const mask = opts.aiProfile && opts.aiProfile.editorialMask;
+    const mode = opts.editorialMode || 0;
+    const gl = pipe.gl;
+    gl.uniform4f(pipe.uniforms.editorial, mask ? mode : 0, clamp(opts.editorialStrength || 0, 0, 1),
+      mask ? mask.lightSide : 0, opts.fxMotionAngle || 0);
+    if (!mask || !mode || pipe.lastEditorialMask === mask) return;
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, pipe.editorialTexture);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, mask.width, mask.height, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, mask.pixels);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    pipe.lastEditorialMask = mask;
   }
 
   // ---------- 5-Genre Computer Vision Classifier & Creative Recipe Advisor ----------
@@ -3575,6 +3747,7 @@
         mouthRect: subject.mouthRect,
         subjectX: subject.subjectX,
         subjectY: subject.subjectY,
+        editorialMask: buildEditorialMask(imgData, aw, ah, subject),
         natW,
         natH,
         smartCropOffset,
@@ -3793,6 +3966,7 @@
 
       applyAIUniforms(pipe, preset, aiProfile, aiLightStrength, aiDarkStrength);
       applyLookUniforms(pipe, preset, preset2, intensity2, opts, aiProfile, aiLightStrength, aiDarkStrength);
+      applyEditorialUniforms(pipe, opts);
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       return st;
@@ -3899,7 +4073,6 @@
     }
 
     exportFullResolution(img, presetId, intensity, qualityOrOptions) {
-      global.BlueDotEngine.lastExportWasBlank = false;
       const opts = typeof qualityOrOptions === 'object' && qualityOrOptions !== null
         ? qualityOrOptions
         : { quality: qualityOrOptions };
@@ -3956,7 +4129,9 @@
       const outputCanvas = document.createElement('canvas');
       outputCanvas.width = outW;
       outputCanvas.height = outH;
-      const outCtx = outputCanvas.getContext('2d', { alpha: false });
+      const outCtx = outputCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+      if (!outCtx) throw new Error('No hay memoria suficiente para exportar a esta resolución.');
+      if (opts.flipH) outCtx.setTransform(-1, 0, 0, 1, outW, 0);
 
       const glCanvas = document.createElement('canvas');
       let exportPipe;
@@ -3985,7 +4160,8 @@
       const v13Look = resolveV13Look(preset, preset2, intensity2, opts, aiProfile, aiLightStrength, aiDarkStrength);
       const clarityRadPx = Math.min(4.5, Math.max(1.5, minDim * 0.0022));
       const clarityPad = v13Look.clarity > 0.005 ? Math.min(24, Math.ceil(clarityRadPx * 1.9) + 6) : 0;
-      const pad = Math.max(haloPad, aiPad, ortonPad, popPad, sharpPad, fxPad, clarityPad);
+      const sweepPad = opts.editorialMode === 2 ? Math.ceil(Math.min(320, minDim * 0.055)) + 2 : 0;
+      const pad = Math.max(haloPad, aiPad, ortonPad, popPad, sharpPad, fxPad, clarityPad, sweepPad);
 
       const maxTileWithPad = Math.min(2048, maxTex);
       const tileCore = Math.max(256, maxTileWithPad - pad * 2);
@@ -4063,6 +4239,9 @@
         gl.uniform1f(exportPipe.uniforms.fxDoubleExp, fxDoubleExp);
 
         applyAIUniforms(exportPipe, preset, aiProfile, aiLightStrength, aiDarkStrength);
+        // Reflect the assembled output, so pixels on opposite tiles swap places.
+        applyManualToneUniforms(exportPipe, { ...opts, flipH: false });
+        applyEditorialUniforms(exportPipe, opts);
         gl.uniform1f(exportPipe.uniforms.localClarity, v13Look.clarity);
         gl.uniform1f(exportPipe.uniforms.highlightRolloff, v13Look.rolloff);
 
@@ -4153,7 +4332,9 @@
             gl.uniform2f(exportPipe.uniforms.fullUvAxisY, (-sh * st.sinA) / fullW, (sh * st.cosA) / fullH);
 
             gl.drawArrays(gl.TRIANGLES, 0, 6);
-            gl.finish();
+            if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) {
+              throw new Error('No se pudo renderizar la foto a esta resolución.');
+            }
 
             outCtx.drawImage(glCanvas, pad, pad, tw, th, dx, dy, tw, th);
             doneTiles += 1;
@@ -4162,6 +4343,10 @@
             }
           }
         }
+      } catch (err) {
+        outputCanvas.width = 0;
+        outputCanvas.height = 0;
+        throw err;
       } finally {
         stageCanvas.width = 0;
         stageCanvas.height = 0;
@@ -4172,6 +4357,7 @@
         gl.deleteTexture(exportPipe.imageTexture);
         gl.deleteTexture(exportPipe.maskTexture);
         gl.deleteTexture(exportPipe.image2Texture);
+        gl.deleteTexture(exportPipe.editorialTexture);
         for (let i = 0; i < FILM_PRESETS.length; i++) {
           gl.deleteTexture(exportPipe.lutTextures[FILM_PRESETS[i].id]);
         }
@@ -4183,6 +4369,7 @@
         glCanvas.height = 0;
       }
 
+      outCtx.resetTransform();
       if (exportProfile === '__layer_canvas__') {
         return outputCanvas;
       }
@@ -4600,24 +4787,6 @@
       } else if (exportProfile === 'social' && forceScreenSharpen) {
         applyScreenOutputSharpen(finalCanvas, 0.28);
       }
-      const probe = document.createElement('canvas');
-      probe.width = 12;
-      probe.height = 12;
-      const probeCtx = probe.getContext('2d', { willReadFrequently: true });
-      let totalLuma = 0;
-      let brightestLuma = 0;
-      if (probeCtx) {
-        probeCtx.drawImage(finalCanvas, 0, 0, 12, 12);
-        const pixels = probeCtx.getImageData(0, 0, 12, 12).data;
-        for (let i = 0; i < pixels.length; i += 4) {
-          const luma = (pixels[i] * 0.2126) + (pixels[i + 1] * 0.7152) + (pixels[i + 2] * 0.0722);
-          totalLuma += luma;
-          if (luma > brightestLuma) brightestLuma = luma;
-        }
-      }
-      probe.width = 0;
-      probe.height = 0;
-      global.BlueDotEngine.lastExportWasBlank = !!probeCtx && (totalLuma / 144 < 2.5) && brightestLuma < 8;
       finalCanvas = applyEditorialBrandingToCanvas(finalCanvas, branding);
       if (exportProfile === 'png') {
         return await canvasToPngBlob(finalCanvas);

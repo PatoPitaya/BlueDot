@@ -198,7 +198,11 @@
   const aiIdeasList          = document.getElementById('ai-ideas-list');
   const aiIdeasClose         = document.getElementById('ai-ideas-close');
   const aiIdeasManualBtn     = document.getElementById('ai-ideas-manual-btn');
+  const manualAiBtn          = document.getElementById('manual-ai-btn');
   const aiIdeasShareBtn      = document.getElementById('ai-ideas-share-btn');
+  const editorialStrengthControl = document.getElementById('editorial-strength-control');
+  const editorialStrengthSlider = document.getElementById('editorial-strength-slider');
+  const editorialStrengthVal = document.getElementById('editorial-strength-val');
 
   const captionDrawer       = document.getElementById('caption-drawer');
   const capCatNature        = document.getElementById('cap-cat-nature');
@@ -267,6 +271,7 @@
   let toastTimer = null;
   let pendingShareFiles = null;
   let activeLoadToken = 0;
+  let editorialFusionPhoto = null;
   let exportProfile = 'social'; // 'social' | 'original'
 
   // Multi-touch Gesture & Brush State
@@ -410,7 +415,7 @@
     const modeInfo = CROP_MODES[photo.cropMode] || CROP_MODES.original;
     const expTag = exportProfile === 'png'
       ? '_Master.png'
-      : (exportProfile === 'original' ? '_Full42MP.jpg' : '_RedesHD.jpg');
+      : (exportProfile === 'original' ? '_Original.jpg' : '_RedesHD.jpg');
     return `${base}_BlueDot_${p1.slug}${mixTag}${aiTag}${bwTag}${fusTag}${frameTag}${modeInfo.suffix}${expTag}`;
   }
 
@@ -524,7 +529,7 @@
     fusionSourceStrip.innerHTML = '';
     if (!current) return;
 
-    if (current.fusionLabel && current.fusionSourceId === 'custom') {
+    if (current.fusionLabel && current.fusionSourceId?.startsWith('custom')) {
       const customChip = document.createElement('span');
       customChip.className = 'blend-chip is-active';
       customChip.textContent = current.fusionLabel;
@@ -550,15 +555,6 @@
       ref.btn.classList.toggle('is-active', preset.id === presetId);
     });
 
-    const activeRef = filmCardRefs[presetId];
-    if (!activeRef || !filmStrip.clientWidth) return;
-    const cardBox = activeRef.btn.getBoundingClientRect();
-    const stripBox = filmStrip.getBoundingClientRect();
-    const delta = (cardBox.left - stripBox.left) - (stripBox.width - cardBox.width) / 2;
-    if (Math.abs(delta) > 2) {
-      const maxScroll = Math.max(0, filmStrip.scrollWidth - filmStrip.clientWidth);
-      filmStrip.scrollLeft = Math.min(maxScroll, Math.max(0, filmStrip.scrollLeft + delta));
-    }
   }
 
   function updateBlendSelection(preset2Id) {
@@ -674,6 +670,7 @@
   function setDrawer(name) {
     const prevDrawer = openDrawer;
     openDrawer = openDrawer === name ? null : name;
+    editorScreen.classList.toggle('is-crop-open', openDrawer === 'crop');
 
     const drawerEls = [
       ['ai', aiDrawer], ['fx', fxDrawer], ['crop', cropDrawer], ['sharp', sharpDrawer],
@@ -692,7 +689,7 @@
       animateDrawerClose(closing, closingEl);
     }
 
-    aiDrawerBtn.classList.toggle('is-open', openDrawer === 'ai');
+    if (manualAiBtn) manualAiBtn.classList.toggle('is-open', openDrawer === 'ai');
     fxDrawerBtn.classList.toggle('is-open', openDrawer === 'fx');
     cropDrawerBtn.classList.toggle('is-open', openDrawer === 'crop');
     sharpDrawerBtn.classList.toggle('is-open', openDrawer === 'sharp');
@@ -703,7 +700,7 @@
     if (captionToggleBtn) captionToggleBtn.classList.toggle('is-open', openDrawer === 'caption');
 
     [
-      [aiDrawerBtn, 'ai'], [styleDrawerBtn, 'style'], [fxDrawerBtn, 'fx'], [cropDrawerBtn, 'crop'],
+      [manualAiBtn, 'ai'], [styleDrawerBtn, 'style'], [fxDrawerBtn, 'fx'], [cropDrawerBtn, 'crop'],
       [sharpDrawerBtn, 'sharp'], [blendDrawerBtn, 'blend'],
       [layersDrawerBtn, 'layers'],
       [captionToggleBtn, 'caption']
@@ -819,6 +816,7 @@
   function updateHeaderControls() {
     const photo = photos[activeIndex];
     if (!photo) return;
+    syncEditorialIdeaUI(photo);
 
     const p1 = presetById[photo.presetId] || PRESETS[0];
     const p2 = photo.preset2Id ? presetById[photo.preset2Id] : null;
@@ -917,7 +915,7 @@
     exportPngBtn.classList.toggle('is-active', exportProfile === 'png');
     shareBtnLabel.textContent = exportProfile === 'png'
       ? 'Exportar Master PNG / Guardar'
-      : (exportProfile === 'original' ? 'Exportar Full 42MP / Guardar' : 'Compartir Redes HD / Guardar');
+      : (exportProfile === 'original' ? 'Exportar JPEG original' : 'Compartir Redes HD / Guardar');
 
     if (frameToggleBtn) frameToggleBtn.classList.toggle('is-active', !!photo.frameEnabled);
     if (quickFrameBtn) {
@@ -1180,7 +1178,7 @@
       return;
     }
 
-    const frameOn = !!photo.frameEnabled;
+    const frameOn = !!photo.frameEnabled && openDrawer !== 'crop';
     if (frameOn && previewWrapper) {
       const pw = Math.max(120, previewWrapper.clientWidth - 4);
       const ph = Math.max(120, previewWrapper.clientHeight - 4);
@@ -1235,8 +1233,18 @@
       editorialBotMeta.classList.add('is-hidden');
     }
 
+    if (previewCanvas && cropGrid) {
+      const rect = previewCanvas.getBoundingClientRect();
+      const slotRect = editorialPhotoSlot.getBoundingClientRect();
+      cropGrid.style.inset = 'auto';
+      cropGrid.style.left = `${rect.left - slotRect.left}px`;
+      cropGrid.style.top = `${rect.top - slotRect.top}px`;
+      cropGrid.style.width = `${rect.width}px`;
+      cropGrid.style.height = `${rect.height}px`;
+    }
+
     if (editorialStampCanvas && previewCanvas) {
-      const stampOn = photo.stampEnabled !== false;
+      const stampOn = photo.stampEnabled !== false && openDrawer !== 'crop';
       const rect = previewCanvas.getBoundingClientRect();
       const slotRect = editorialPhotoSlot.getBoundingClientRect();
       if (!stampOn || rect.width < 10 || rect.height < 10) {
@@ -1314,7 +1322,7 @@
 
   function redrawPreview() {
     const photo = photos[activeIndex];
-    if (!photo || !engine) return;
+    if (!photo || !engine) return null;
     pushEditHistory(photo);
     const activeOffset = ensureCropOffsetForMode(photo, photo.cropMode);
     const baseOpts = {
@@ -1348,6 +1356,8 @@
       fxDream: photo.fxDream || 0.0,
       fxGaussian: photo.fxGaussian || 0.0,
       fxDoubleExp: photo.fxDoubleExp || 0.0,
+      editorialMode: photo.editorialMode,
+      editorialStrength: photo.editorialStrength,
       cropMode: photo.cropMode,
       zoom: photo.zoom,
       angle: photo.angle,
@@ -1384,6 +1394,7 @@
       lastTransform = st;
     }
     syncEditorialStage();
+    return st;
   }
 
   async function refreshSwatchesForActivePhoto() {
@@ -1546,31 +1557,42 @@
     const photo = photos[activeIndex];
     if (!photo || !photo.aiProfile || !photo.aiProfile.autoRecipe) return;
     const rec = photo.aiProfile.autoRecipe;
-    photo.presetId = rec.presetId;
-    photo.intensity = typeof rec.intensity === 'number' ? rec.intensity : 0.85;
-    photo.preset2Id = rec.preset2Id || null;
-    photo.intensity2 = typeof rec.intensity2 === 'number' ? rec.intensity2 : 0.30;
-    photo.aiLightStrength = typeof rec.aiLightStrength === 'number' ? rec.aiLightStrength : 0.85;
-    photo.aiDarkStrength = typeof rec.aiDarkStrength === 'number' ? rec.aiDarkStrength : 0.25;
-    photo.subjectPop = typeof rec.subjectPop === 'number' ? rec.subjectPop : 0.0;
-    photo.skyDrama = typeof rec.skyDrama === 'number' ? rec.skyDrama : 0.0;
-    photo.foregroundAnchor = typeof rec.foregroundAnchor === 'number' ? rec.foregroundAnchor : 0.0;
-    photo.ortonGlow = typeof rec.ortonGlow === 'number' ? rec.ortonGlow : 0.0;
-    photo.radialLight = typeof rec.radialLight === 'number' ? rec.radialLight : 0.0;
-    photo.colorSat = typeof rec.colorSat === 'number' ? rec.colorSat : 1.0;
-    photo.fxGlow = typeof rec.fxGlow === 'number' ? rec.fxGlow : 0.0;
-    photo.fxMotionBlur = typeof rec.fxMotionBlur === 'number' ? rec.fxMotionBlur : 0.0;
-    photo.fxMotionAngle = typeof rec.fxMotionAngle === 'number' ? rec.fxMotionAngle : 0.0;
-    photo.fxHdr = typeof rec.fxHdr === 'number' ? rec.fxHdr : 0.0;
-    photo.fxFilm = typeof rec.fxFilm === 'number' ? rec.fxFilm : 0.0;
-    photo.fxGrain = typeof rec.fxGrain === 'number' ? rec.fxGrain : -1.0;
-    photo.fxDream = typeof rec.fxDream === 'number' ? rec.fxDream : 0.0;
-    photo.fxGaussian = typeof rec.fxGaussian === 'number' ? rec.fxGaussian : 0.0;
-    photo.fxDoubleExp = typeof rec.fxDoubleExp === 'number' ? rec.fxDoubleExp : 0.0;
+    applyPhotoAIRecipe(photo, rec, true);
     updateHeaderControls();
     redrawPreview();
     refreshSwatchesForActivePhoto();
     showToast(rec.rationale || rec.label, 3000);
+  }
+
+  function applyPhotoAIRecipe(photo, recipe, automatic) {
+    const bounded = (key, max, fallback = 0) => {
+      const value = Number.isFinite(recipe[key]) ? recipe[key] : fallback;
+      return Math.max(0, Math.min(max, value));
+    };
+    if (photo.editorialMode === 4) photo.fusionMode = 0;
+    photo.editorialMode = 0;
+    if (presetById[recipe.presetId]) photo.presetId = recipe.presetId;
+    photo.intensity = bounded('intensity', automatic ? 0.35 : 0.65, 0.3);
+    photo.preset2Id = !automatic && presetById[recipe.preset2Id] ? recipe.preset2Id : null;
+    photo.intensity2 = photo.preset2Id ? bounded('intensity2', 0.18) : 0;
+    photo.aiLightStrength = bounded('aiLightStrength', 0.55, 0.4);
+    photo.aiDarkStrength = automatic ? 0 : bounded('aiDarkStrength', 0.28);
+    photo.colorSat = bounded('colorSat', 1.08, 1);
+    photo.subjectPop = bounded('subjectPop', 0.25);
+    photo.skyDrama = bounded('skyDrama', 0.23);
+    photo.foregroundAnchor = bounded('foregroundAnchor', 0.17);
+    photo.radialLight = bounded('radialLight', 0.16);
+    photo.ortonGlow = 0;
+    photo.fxGlow = 0;
+    photo.fxHdr = 0;
+    photo.fxFilm = automatic ? 0 : bounded('fxFilm', 0.24);
+    photo.fxGrain = automatic || !Number.isFinite(recipe.fxGrain) || recipe.fxGrain < 0
+      ? -1 : bounded('fxGrain', 0.2);
+    photo.fxMotionBlur = automatic ? 0 : bounded('fxMotionBlur', 0.24);
+    photo.fxMotionAngle = Number.isFinite(recipe.fxMotionAngle) ? recipe.fxMotionAngle : 0;
+    photo.fxDream = automatic ? 0 : bounded('fxDream', 0.16);
+    photo.fxGaussian = automatic ? 0 : bounded('fxGaussian', 0.12);
+    photo.fxDoubleExp = automatic ? 0 : bounded('fxDoubleExp', 0.20);
   }
 
   function applyNextAiCreativeIdea() {
@@ -1581,29 +1603,7 @@
     const idea = ideas[idx];
     photo.fxIdeaIndex = (idx + 1) % ideas.length;
 
-    // Reset creative FX to clean slate before applying selected AI creative idea
-    photo.fxGlow = idea.fxGlow || 0.0;
-    photo.fxMotionBlur = idea.fxMotionBlur || 0.0;
-    photo.fxMotionAngle = idea.fxMotionAngle || 0.0;
-    photo.fxHdr = idea.fxHdr || 0.0;
-    photo.fxFilm = idea.fxFilm || 0.0;
-    photo.fxGrain = typeof idea.fxGrain === 'number' ? idea.fxGrain : -1.0;
-    photo.fxDream = idea.fxDream || 0.0;
-    photo.fxGaussian = idea.fxGaussian || 0.0;
-    photo.fxDoubleExp = idea.fxDoubleExp || 0.0;
-    if (typeof idea.ortonGlow === 'number') photo.ortonGlow = idea.ortonGlow;
-    if (typeof idea.subjectPop === 'number') photo.subjectPop = idea.subjectPop;
-    if (typeof idea.skyDrama === 'number') photo.skyDrama = idea.skyDrama;
-    if (typeof idea.foregroundAnchor === 'number') photo.foregroundAnchor = idea.foregroundAnchor;
-    if (idea.presetId) photo.presetId = idea.presetId;
-    if (typeof idea.intensity === 'number') photo.intensity = idea.intensity;
-
-    if (idea.fxDream) activeFxTab = 'dream';
-    else if (idea.fxHdr) activeFxTab = 'hdr';
-    else if (idea.fxMotionBlur) activeFxTab = 'motionBlur';
-    else if (idea.fxDoubleExp) activeFxTab = 'doubleExp';
-    else if (idea.fxGlow) activeFxTab = 'glow';
-    else if (idea.fxFilm) activeFxTab = 'film';
+    applyPhotoAIRecipe(photo, idea, false);
 
     updateHeaderControls();
     redrawPreview();
@@ -1651,7 +1651,7 @@
   function toggleAILight() {
     const photo = photos[activeIndex];
     if (!photo) return;
-    photo.aiLightStrength = photo.aiLightStrength > 0.01 ? 0.0 : 1.0;
+    photo.aiLightStrength = photo.aiLightStrength > 0.01 ? 0.0 : 0.5;
     syncDenoiseOnAIActivate(photo);
     photo.sugIndex = 0;
     updateHeaderControls();
@@ -1662,7 +1662,7 @@
   function toggleAIDark() {
     const photo = photos[activeIndex];
     if (!photo) return;
-    photo.aiDarkStrength = photo.aiDarkStrength > 0.01 ? 0.0 : 0.65;
+    photo.aiDarkStrength = photo.aiDarkStrength > 0.01 ? 0.0 : 0.3;
     syncDenoiseOnAIActivate(photo);
     photo.sugIndex = 0;
     updateHeaderControls();
@@ -1689,27 +1689,35 @@
     refreshSwatchesForActivePhoto();
   }
 
-  async function applyFusionFile(file, sourceId, label, cachedBlob) {
+  async function applyFusionFile(file, sourceId, label, cachedBlob, editorial = false) {
     const photo = photos[activeIndex];
     if (!photo || !engine) return;
     setBusy(true, 'Cargando 2ª imagen para fusión…');
     try {
+      const source = { fusionFile: file, fusionDecodedBlob: cachedBlob || null };
+      const fLoaded = await loadFusionImage(source);
+      if (!fLoaded) return;
+      try {
+        if (photos[activeIndex] !== photo) return;
+        engine.setFusionSource(fLoaded.img);
+      } finally {
+        fLoaded.revoke();
+      }
       photo.fusionFile = file;
-      photo.fusionDecodedBlob = cachedBlob || null;
+      photo.fusionDecodedBlob = source.fusionDecodedBlob;
       photo.fusionSourceId = sourceId;
       photo.fusionLabel = label;
       if (!photo.fusionMode || photo.fusionMode === 0) {
         photo.fusionMode = 1; // Sujeto Nítido default
       }
-      const fLoaded = await loadFusionImage(photo);
-      if (fLoaded) {
-        engine.setFusionSource(fLoaded.img);
-        fLoaded.revoke();
-      }
       renderFusionSourceStrip();
+      if (editorial) {
+        activateEditorialIdea(photo, 4);
+        return;
+      }
       updateHeaderControls();
       redrawPreview();
-      showToast('Fusión activa: "Sujeto Nítido" conserva el sujeto firme con estelas');
+      if (!editorial) showToast('Segunda foto añadida a la fusión');
     } catch (err) {
       showToast(err.message || 'No se pudo cargar la 2ª imagen');
     } finally {
@@ -1729,6 +1737,7 @@
     photo.fusionDecodedBlob = null;
     photo.fusionSourceId = null;
     photo.fusionLabel = '';
+    if (photo.editorialMode === 4) photo.editorialMode = 0;
     engine.setFusionSource(null);
     renderFusionSourceStrip();
     updateHeaderControls();
@@ -1770,43 +1779,17 @@
     redrawPreview();
   }
 
-  function applySuggestion() {
+  function applySuggestion(selectedSuggestion) {
     const photo = photos[activeIndex];
     if (!photo || !photo.aiProfile) return;
     const useDarkSugs = photo.aiDarkStrength > photo.aiLightStrength;
     const sugs = useDarkSugs ? photo.aiProfile.darkSuggestions : photo.aiProfile.suggestions;
-    if (!sugs || !sugs.length) return;
-    const sug = sugs[photo.sugIndex % sugs.length];
-    photo.presetId = sug.presetId;
-    photo.intensity = sug.intensity;
-    photo.preset2Id = sug.preset2Id || null;
-    photo.intensity2 = typeof sug.intensity2 === 'number' ? sug.intensity2 : 0.35;
-    if (typeof sug.aiLightStrength === 'number') {
-      photo.aiLightStrength = sug.aiLightStrength;
-    }
-    if (typeof sug.aiDarkStrength === 'number') {
-      photo.aiDarkStrength = sug.aiDarkStrength;
-    }
-    if (typeof sug.colorSat === 'number') {
-      photo.colorSat = sug.colorSat;
-    }
-    if (typeof sug.subjectPop === 'number') photo.subjectPop = sug.subjectPop;
-    if (typeof sug.skyDrama === 'number') photo.skyDrama = sug.skyDrama;
-    if (typeof sug.foregroundAnchor === 'number') photo.foregroundAnchor = sug.foregroundAnchor;
-    if (typeof sug.ortonGlow === 'number') photo.ortonGlow = sug.ortonGlow;
-    if (typeof sug.radialLight === 'number') photo.radialLight = sug.radialLight;
-    if (typeof sug.fxGlow === 'number') photo.fxGlow = sug.fxGlow;
-    if (typeof sug.fxHdr === 'number') photo.fxHdr = sug.fxHdr;
-    if (typeof sug.fxFilm === 'number') photo.fxFilm = sug.fxFilm;
-    if (typeof sug.fxGrain === 'number') photo.fxGrain = sug.fxGrain;
-    if (typeof sug.fxDream === 'number') photo.fxDream = sug.fxDream;
-    if (typeof sug.fxMotionBlur === 'number') photo.fxMotionBlur = sug.fxMotionBlur;
-    if (typeof sug.fxDoubleExp === 'number') photo.fxDoubleExp = sug.fxDoubleExp;
+    const sug = selectedSuggestion || (sugs && sugs[photo.sugIndex % sugs.length]);
+    if (!sug) return;
+    applyPhotoAIRecipe(photo, sug, false);
     updateHeaderControls();
     redrawPreview();
-    if (typeof sug.colorSat === 'number' || typeof sug.aiLightStrength === 'number' || typeof sug.aiDarkStrength === 'number') {
-      refreshSwatchesForActivePhoto();
-    }
+    refreshSwatchesForActivePhoto();
     showToast(sug.rationale, 2800);
   }
 
@@ -1853,6 +1836,8 @@
       p.fxDream = current.fxDream;
       p.fxGaussian = current.fxGaussian;
       p.fxDoubleExp = current.fxDoubleExp;
+      p.editorialMode = current.editorialMode !== 4 || p.fusionFile ? current.editorialMode : 0;
+      p.editorialStrength = current.editorialStrength;
       p.cropMode = current.cropMode;
       p.sharpStrength = current.sharpStrength;
       p.deblurStrength = current.deblurStrength;
@@ -1955,6 +1940,8 @@
           fxDream: 0.0,
           fxGaussian: 0.0,
           fxDoubleExp: 0.0,
+          editorialMode: 0,
+          editorialStrength: 0,
           fxIdeaIndex: 0,
           eraseStrokes: [],
           aiProfile: null,
@@ -2006,6 +1993,7 @@
       const entryMode = cameFromWelcome ? 'direct' : null;
       welcomeScreen.classList.add('is-hidden');
       editorScreen.classList.remove('is-hidden');
+      protectEditorFromBack();
       activeIndex = appendToSession && existingCount > 0 ? existingCount : 0;
       renderThumbStrip();
       await selectPhoto(activeIndex);
@@ -2123,8 +2111,72 @@
 
   // ---------- Panel de ideas IA (entrada en modo IA) ----------
 
+  const EDITORIAL_IDEAS = [
+    { mode: 1, title: 'Fauna editorial', icon: '◉', desc: 'Detalle en el sujeto, fondo más profundo y luz cálida.' },
+    { mode: 2, title: 'Barrido de acción', icon: '↔', desc: 'Desenfoque direccional en el fondo con el sujeto protegido.' },
+    { mode: 3, title: 'Atardecer de película', icon: '☾', desc: 'Cielo malva, horizonte cálido y detalle en el primer plano.' },
+    { mode: 4, title: 'Doble exposición', icon: '◈', desc: 'Mezcla una segunda foto dentro de la silueta estimada.' }
+  ];
+
+  function syncEditorialIdeaUI(photo) {
+    const active = photo && photo.editorialMode;
+    editorialStrengthControl.classList.toggle('is-hidden', !active);
+    const strength = Math.round(((photo && photo.editorialStrength) || 0) * 100);
+    editorialStrengthSlider.value = String(strength);
+    editorialStrengthVal.textContent = `${strength}%`;
+    aiIdeasList.querySelectorAll('[data-editorial-mode]').forEach((card) => {
+      const selected = Number(card.dataset.editorialMode) === active;
+      card.classList.toggle('is-active', selected);
+      card.setAttribute('aria-pressed', String(selected));
+    });
+  }
+
+  function activateEditorialIdea(photo, mode) {
+    if (window.BlueDotLayers) {
+      const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
+      if (layers[photo.activeLayerIndex].type !== 'adjustment') {
+        const adjustment = layers.findIndex((layer) => layer.type === 'adjustment' && layer.visible !== false);
+        if (adjustment >= 0) window.BlueDotLayers.loadLayerIntoPhoto(photo, adjustment);
+      }
+    }
+    if (photo.editorialMode === 4 && mode !== 4) photo.fusionMode = 0;
+    if (photo.editorialMode !== mode || photo.editorialStrength <= 0) {
+      photo.editorialStrength = mode === 4 ? 0.88 : 0.78;
+    }
+    photo.editorialMode = mode;
+    if (mode === 4) {
+      photo.fusionMode = photo.fusionMode || 2;
+      if (photo.fusionAmount <= 0.005) photo.fusionAmount = 0.56;
+    }
+    pushEditHistory(photo, true);
+    aiIdeasList.querySelectorAll('.ai-idea-card.is-active:not([data-editorial-mode])').forEach((card) => {
+      card.classList.remove('is-active');
+    });
+    updateHeaderControls();
+    redrawPreview();
+  }
+
+  function selectEditorialIdea(photo, mode) {
+    if (photos[activeIndex] !== photo) return;
+    if (mode === 4 && !photo.fusionFile) {
+      editorialFusionPhoto = photo;
+      fusionFileInput.click();
+      return;
+    }
+    activateEditorialIdea(photo, mode);
+  }
+
+  editorialStrengthSlider.addEventListener('input', () => {
+    const photo = photos[activeIndex];
+    if (!photo || !photo.editorialMode) return;
+    photo.editorialStrength = Number(editorialStrengthSlider.value) / 100;
+    syncEditorialIdeaUI(photo);
+    redrawPreview();
+  });
+
   function hideAiIdeasPanel() {
     if (aiIdeasPanel) aiIdeasPanel.classList.add('is-hidden');
+    aiDrawerBtn.setAttribute('aria-expanded', 'false');
   }
 
   function showAiIdeasPanel(photo, activeId) {
@@ -2132,6 +2184,12 @@
     aiIdeasList.innerHTML = '';
     const items = [];
     items.push({ kind: 'auto', icon: '✦', title: 'Auto IA', desc: 'Receta completa según esta foto' });
+    const genre = photo.aiProfile.genre;
+    const recommended = genre === 'sport' ? 2 : (genre === 'landscape' ? 3 : 1);
+    [
+      EDITORIAL_IDEAS.find((idea) => idea.mode === recommended),
+      ...EDITORIAL_IDEAS.filter((idea) => idea.mode !== recommended)
+    ].forEach((idea) => items.push({ ...idea, kind: 'editorial' }));
     const sugs = photo.aiProfile.suggestions || [];
     sugs.slice(0, 3).forEach((sug, i) => {
       items.push({
@@ -2146,6 +2204,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'ai-idea-card' + (activeId && item.kind === activeId ? ' is-active' : '');
+      if (item.kind === 'editorial') btn.dataset.editorialMode = String(item.mode);
       const icon = document.createElement('span');
       icon.className = 'ai-idea-icon';
       icon.textContent = item.icon;
@@ -2161,20 +2220,27 @@
       btn.appendChild(icon);
       btn.appendChild(text);
       btn.addEventListener('click', () => {
+        if (item.kind === 'editorial') {
+          selectEditorialIdea(photo, item.mode);
+          return;
+        }
         if (item.kind === 'auto') {
           applySmartAutoRecipe();
         } else {
           photo.sugIndex = item.sugIndex;
-          applySuggestion();
+          applySuggestion(sugs[item.sugIndex]);
         }
         // El panel permanece: marca la idea activa y permite probar
         // las demás (cada aplicación queda en el historial ↶/↷).
         aiIdeasList.querySelectorAll('.ai-idea-card').forEach((c) => c.classList.remove('is-active'));
         btn.classList.add('is-active');
+        syncEditorialIdeaUI(photo);
       });
       aiIdeasList.appendChild(btn);
     });
+    syncEditorialIdeaUI(photo);
     aiIdeasPanel.classList.remove('is-hidden');
+    aiDrawerBtn.setAttribute('aria-expanded', 'true');
   }
 
   if (aiIdeasClose) {
@@ -2184,12 +2250,18 @@
     });
   }
 
-  if (aiIdeasManualBtn) {
-    aiIdeasManualBtn.addEventListener('click', () => {
-      hideAiIdeasPanel();
-      if (openDrawer !== 'ai') setDrawer('ai');
-    });
+  function openManualAI() {
+    hideAiIdeasPanel();
+    editorScreen.classList.add('is-manual-open');
+    if (manualModeBtn) manualModeBtn.setAttribute('aria-expanded', 'true');
+    if (!toolsVisible) setToolsVisible(true);
+    if (openDrawer !== 'ai') setDrawer('ai');
   }
+  if (aiIdeasManualBtn) aiIdeasManualBtn.addEventListener('click', openManualAI);
+  if (manualAiBtn) manualAiBtn.addEventListener('click', () => {
+    if (openDrawer === 'ai') setDrawer(null);
+    else openManualAI();
+  });
 
   if (aiIdeasShareBtn) {
     aiIdeasShareBtn.addEventListener('click', () => {
@@ -2757,59 +2829,14 @@
 
   // ---------- Full-Resolution Export & Web Share API ----------
 
-  function getCanvasLuminanceSummary(canvas) {
-    try {
-      const probe = document.createElement('canvas');
-      probe.width = 12;
-      probe.height = 12;
-      const ctx = probe.getContext('2d', { willReadFrequently: true });
-      if (!ctx) return null;
-      ctx.drawImage(canvas, 0, 0, 12, 12);
-      const pixels = ctx.getImageData(0, 0, 12, 12).data;
-      let total = 0;
-      let brightest = 0;
-      for (let i = 0; i < pixels.length; i += 4) {
-        const luma = (pixels[i] * 0.2126) + (pixels[i + 1] * 0.7152) + (pixels[i + 2] * 0.0722);
-        total += luma;
-        if (luma > brightest) brightest = luma;
-      }
-      probe.width = 0;
-      probe.height = 0;
-      return { average: total / 144, brightest };
-    } catch (_) {
-      return null;
-    }
-  }
-
-  async function recoverExportFromVisiblePreview(photo) {
-    const layered = window.BlueDotLayers && window.BlueDotLayers.hasActiveMultiLayers(photo);
-    const source = layered ? layerCompositeCanvas : previewCanvas;
-    if (!source || !source.width || !source.height) return null;
-    const signal = getCanvasLuminanceSummary(source);
-    if (!signal || signal.average < 8 || signal.brightest < 18) return null;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = source.width;
-    canvas.height = source.height;
-    const ctx = canvas.getContext('2d', { alpha: false });
-    if (!ctx) return null;
-    ctx.drawImage(source, 0, 0);
-    const mimeType = exportProfile === 'png' ? 'image/png' : 'image/jpeg';
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, mimeType, 0.98));
-    canvas.width = 0;
-    canvas.height = 0;
-    return blob ? { blob, width: source.width, height: source.height } : null;
-  }
-
   async function renderSocialPreviewToFile(photo, onProgress) {
     if (isComparing) exitCompare();
     // WebGL may discard its drawing buffer after presenting a frame. Redraw it
     // synchronously and copy it before the browser gets another paint turn.
-    redrawPreview();
+    const transform = redrawPreview();
     const layered = window.BlueDotLayers && window.BlueDotLayers.hasActiveMultiLayers(photo);
     const source = layered ? layerCompositeCanvas : previewCanvas;
-    const signal = source && getCanvasLuminanceSummary(source);
-    if (!source || !source.width || !source.height || !signal || (signal.average < 2.5 && signal.brightest < 8)) {
+    if (!transform || !source || !source.width || !source.height) {
       throw new Error('La vista editada no está disponible para exportar. Vuelve a abrir la foto.');
     }
 
@@ -2837,9 +2864,6 @@
       },
       false
     );
-    if (window.BlueDotEngine.lastExportWasBlank || !blob) {
-      throw new Error('La imagen quedó vacía al prepararla. Vuelve a abrir la foto e inténtalo otra vez.');
-    }
     if (typeof onProgress === 'function') onProgress(100);
     const outName = buildOutputFilename(photo);
     const dim = window.BlueDotEngine.computeSocialDimensions(source.width, source.height, 'social');
@@ -2969,6 +2993,8 @@
         fxDream: photo.fxDream || 0.0,
         fxGaussian: photo.fxGaussian || 0.0,
         fxDoubleExp: photo.fxDoubleExp || 0.0,
+        editorialMode: photo.editorialMode,
+        editorialStrength: photo.editorialStrength,
         cropMode: photo.cropMode,
         zoom: photo.zoom,
         angle: photo.angle,
@@ -2994,7 +3020,7 @@
           fileLastModified: (photo.file && photo.file.lastModified) || Date.now()
         }
       };
-      let blob = window.BlueDotLayers
+      const blob = window.BlueDotLayers
         ? await window.BlueDotLayers.compositeExport(eng, exportSourceImg, photo, exportOpts, (i, total, name) => {
             exportStatus.textContent = `Componiendo capa ${i}/${total}: ${name}…`;
             if (typeof onProgress === 'function') {
@@ -3002,23 +3028,12 @@
             }
           })
         : await eng.exportFullResolution(exportSourceImg, photo.presetId, photo.intensity, exportOpts);
-      let recoveredPreview = null;
-      if (window.BlueDotEngine.lastExportWasBlank) {
-        recoveredPreview = await recoverExportFromVisiblePreview(photo);
-        if (recoveredPreview) {
-          blob = recoveredPreview.blob;
-        } else {
-          throw new Error('La exportación quedó vacía. Vuelve a abrir la foto y prueba otra vez.');
-        }
-      }
       if (typeof onProgress === 'function') onProgress(100);
       const outName = buildOutputFilename(photo);
       const mimeType = blob.type || (exportProfile === 'png' ? 'image/png' : 'image/jpeg');
       const mb = (blob.size / (1024 * 1024)).toFixed(1);
       const file = new File([blob], outName, { type: mimeType, lastModified: Date.now() });
-      file._telemetry = recoveredPreview
-        ? `Recuperación de vista previa · ${recoveredPreview.width}×${recoveredPreview.height}`
-        : `${mp} MP · ${dim.width}×${dim.height} · ${mb} MB`;
+      file._telemetry = `${mp} MP · ${dim.width}×${dim.height} · ${mb} MB`;
       return file;
     } finally {
       if (socialScaledCanvas) {
@@ -3047,7 +3062,7 @@
     } else {
       const labelQuality = exportProfile === 'png'
         ? 'Master PNG sin pérdida'
-        : (exportProfile === 'original' ? 'Full 42MP (JPEG 100%)' : 'Redes HD');
+        : (exportProfile === 'original' ? 'JPEG original' : 'Redes HD');
       readyTitle.textContent = files.length > 1
         ? `${files.length} fotos listas en ${labelQuality}`
         : `Foto lista en ${labelQuality}`;
@@ -3106,7 +3121,7 @@
     } else {
       showToast(
         files.length > 1
-          ? `${files.length} fotos guardadas (${exportProfile === 'png' ? 'Master PNG' : (exportProfile === 'original' ? 'Full 42MP' : 'Redes HD')})`
+          ? `${files.length} fotos guardadas (${exportProfile === 'png' ? 'Master PNG' : (exportProfile === 'original' ? 'JPEG original' : 'Redes HD')})`
           : (firstTel ? `Guardada: ${firstTel}` : 'Foto guardada correctamente'),
         3400
       );
@@ -3171,6 +3186,7 @@
     'warmth', 'tint', 'satWarm', 'satCool',
     'toneBlack', 'toneWhite', 'toneGamma', 'flipH',
     'fxGlow', 'fxMotionBlur', 'fxMotionAngle', 'fxHdr', 'fxFilm', 'fxGrain', 'fxDream', 'fxGaussian', 'fxDoubleExp',
+    'editorialMode', 'editorialStrength',
     'cropMode', 'zoom', 'angle',
     'sharpStrength', 'deblurStrength', 'denoise',
     'fusionMode', 'fusionAmount', 'fusionSourceId', 'fusionLabel',
@@ -3186,11 +3202,14 @@
     snap.cropOffsets = Object.assign({}, photo.cropOffsets || {});
     snap.eraseStrokes = (photo.eraseStrokes || []).slice();
     snap.hasMask = !!photo.hasMask;
+    snap.fusionFile = photo.fusionFile || null;
+    snap.fusionDecodedBlob = photo.fusionDecodedBlob || null;
     return snap;
   }
 
   function historyFingerprint(snap) {
-    return JSON.stringify(snap);
+    const { fusionFile, fusionDecodedBlob, ...state } = snap;
+    return JSON.stringify(state);
   }
 
   function resetEditHistoryFor(photo) {
@@ -3206,7 +3225,7 @@
     updateStageArrows();
   }
 
-  function pushEditHistory(photo) {
+  function pushEditHistory(photo, forceStep = false) {
     if (!photo || applyingHistory) return;
     const meta = editHistory.get(photo.id);
     if (!meta) return;
@@ -3214,7 +3233,7 @@
     const fp = historyFingerprint(snap);
     if (fp === meta.lastFp) return;
     const now = Date.now();
-    if (now - meta.lastChangeAt > 700) {
+    if (forceStep || now - meta.lastChangeAt > 700) {
       // Nueva edición: conserva el estado anterior en la pila y
       // anula la rama de rehacer (una edición nueva corta el redo).
       meta.stack.push(meta.lastSnap);
@@ -3249,12 +3268,25 @@
         if (engine) engine.uploadSharpMask(null, true);
       }
     }
-    if (!snap.fusionSourceId && photo.fusionFile) {
-      photo.fusionFile = null;
-      photo.fusionDecodedBlob = null;
-      photo.fusionSourceId = null;
-      photo.fusionLabel = '';
+    if (photo.fusionFile !== snap.fusionFile) {
+      photo.fusionFile = snap.fusionFile;
+      photo.fusionDecodedBlob = snap.fusionDecodedBlob;
       if (engine) engine.setFusionSource(null);
+      if (snap.fusionFile) {
+        const source = { fusionFile: snap.fusionFile, fusionDecodedBlob: snap.fusionDecodedBlob };
+        loadFusionImage(source).then((loaded) => {
+          if (!loaded) return;
+          try {
+            if (photos[activeIndex] === photo && photo.fusionFile === snap.fusionFile) {
+              engine.setFusionSource(loaded.img);
+              photo.fusionDecodedBlob = source.fusionDecodedBlob;
+              redrawPreview();
+            }
+          } finally {
+            loaded.revoke();
+          }
+        }).catch((err) => showToast(err.message));
+      }
     }
     if (strokesChanged) {
       rebuildErasedPreview(photo);
@@ -3362,6 +3394,8 @@
     photo.fxDream = 0.0;
     photo.fxGaussian = 0.0;
     photo.fxDoubleExp = 0.0;
+    photo.editorialMode = 0;
+    photo.editorialStrength = 0;
     photo.cropMode = 'original';
     photo.zoom = 1.0;
     photo.angle = 0.0;
@@ -3417,6 +3451,25 @@
 
   // ---------- Event Bindings ----------
 
+  function protectEditorFromBack() {
+    if (!history.state?.blueDotEditor) {
+      history.pushState({ ...history.state, blueDotEditor: true }, '');
+    }
+  }
+
+  window.addEventListener('popstate', () => {
+    if (!welcomeScreen.classList.contains('is-hidden')) return;
+    protectEditorFromBack();
+    if (pendingShareFiles) hideReadySheet();
+    else if (!editorScreen.classList.contains('is-hidden') && aiIdeasPanel && !aiIdeasPanel.classList.contains('is-hidden')) {
+      hideAiIdeasPanel();
+    } else if (!editorScreen.classList.contains('is-hidden') && openDrawer) {
+      setDrawer(null);
+    } else {
+      showToast('Usa el botón Inicio para salir del editor.');
+    }
+  });
+
   choosePhotosBtn.addEventListener('click', () => fileInput.click());
   if (photoHomeBtn) {
     photoHomeBtn.addEventListener('click', () => {
@@ -3445,7 +3498,7 @@
         if (photos[activeIndex] !== photo || !cloud.ideas || !cloud.ideas.length) return;
         photo.aiProfile.suggestions = cloud.ideas;
         photo.aiProfile.cloudAiSummary = cloud.summary || '';
-        showAiIdeasPanel(photo);
+        if (!aiIdeasPanel.classList.contains('is-hidden')) showAiIdeasPanel(photo);
       }).catch((err) => {
         if (navigator.onLine) showToast(`${err.message} Se mantienen las ideas locales.`, 3000);
       }).finally(() => { photo.cloudAiIdeasLoading = false; });
@@ -3672,11 +3725,15 @@
   fusionAddBtn.addEventListener('click', () => fusionFileInput.click());
   fusionFileInput.addEventListener('change', (e) => {
     const f = e.target.files && e.target.files[0];
-    if (f) {
-      applyFusionFile(f, 'custom', f.name.slice(0, 12), null);
+    const request = editorialFusionPhoto;
+    const editorial = editorialFusionPhoto && editorialFusionPhoto === photos[activeIndex];
+    editorialFusionPhoto = null;
+    if (f && (!request || editorial)) {
+      applyFusionFile(f, `custom:${f.name}:${f.lastModified}:${f.size}`, f.name.slice(0, 12), null, editorial);
     }
     fusionFileInput.value = '';
   });
+  fusionFileInput.addEventListener('cancel', () => { editorialFusionPhoto = null; });
   fusionClearBtn.addEventListener('click', clearFusion);
 
   function setFusionMode(m) {
@@ -3705,7 +3762,7 @@
     const msgs = {
       social: 'Redes HD: resolución y nitidez óptimas para IG/WhatsApp',
       original: 'Resolución original: JPEG al 100%',
-      png: 'Master PNG: resolución 42.4 MP completa sin compresión'
+      png: 'Master PNG: resolución original sin pérdida'
     };
     showToast(msgs[exportProfile], 2600);
   }
@@ -3796,7 +3853,7 @@
   });
 
   // AI suggestion bar
-  aiSugApply.addEventListener('click', applySuggestion);
+  aiSugApply.addEventListener('click', () => applySuggestion());
   aiSugNext.addEventListener('click', nextSuggestion);
   aiSugClose.addEventListener('click', dismissSuggestion);
 
@@ -4679,13 +4736,14 @@
     setExportProgress,
     showReadySheet,
     shareOrDownloadFiles,
-    triggerDownload
+    triggerDownload,
+    protectEditorFromBack
   };
 
   document.addEventListener(
     'touchmove',
     (e) => {
-      if (!e.target.closest('.tool-drawer, .ready-card, .film-strip, .thumb-strip, .blend-strip, .fx-mode-strip, .layers-list, .caption-cat-group, .bluedot-slider, .quick-controls, .video-timeline, .video-quick-bar, #video-preview-wrapper')) {
+      if (!e.target.closest('.tool-drawer, .ai-ideas-panel, .ready-card, .film-strip, .thumb-strip, .blend-strip, .fx-mode-strip, .layers-list, .caption-cat-group, .bluedot-slider, .quick-controls, .video-timeline, .video-quick-bar, #video-preview-wrapper')) {
         e.preventDefault();
       }
     },
