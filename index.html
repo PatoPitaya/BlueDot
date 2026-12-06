@@ -194,23 +194,6 @@
           </svg>
         </button>
 
-        <!-- Panel de ideas IA al entrar (modo IA) -->
-        <div id="ai-ideas-panel" class="ai-ideas-panel is-hidden" role="dialog" aria-label="Ideas de IA para esta foto">
-          <div class="ai-ideas-head">
-            <span class="ai-ideas-title">✦ Ideas IA para tu foto</span>
-            <button id="ai-ideas-close" class="drawer-close" type="button" aria-label="Cerrar ideas">✕</button>
-          </div>
-          <div class="ai-ideas-actions">
-            <button id="ai-ideas-manual-btn" class="pill-btn ratio-btn" type="button">Ajustes IA</button>
-            <button id="ai-ideas-share-btn" class="btn-primary ai-ideas-share" type="button">Compartir ↗</button>
-          </div>
-          <label id="editorial-strength-control" class="slider-item is-hidden">
-            <span class="slider-meta"><span>Fuerza artística</span><span id="editorial-strength-val" class="slider-val">78%</span></span>
-            <input id="editorial-strength-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="78">
-          </label>
-          <div id="ai-ideas-list" class="ai-ideas-list"></div>
-        </div>
-
         <!-- Sugerencia creativa de la IA Pro -->
         <div id="ai-suggestion-bar" class="ai-suggestion-bar is-hidden">
           <span id="ai-sug-text" class="ai-sug-text">✦ Receta IA</span>
@@ -222,6 +205,23 @@
         </div>
       </div>
     </section>
+
+    <!-- Panel de ideas IA al entrar (modo IA) -->
+    <div id="ai-ideas-panel" class="ai-ideas-panel is-hidden" role="dialog" aria-label="Ideas de IA para esta foto">
+      <div class="ai-ideas-head">
+        <span class="ai-ideas-title">✦ Ideas IA para tu foto</span>
+        <button id="ai-ideas-close" class="drawer-close" type="button" aria-label="Cerrar ideas">✕</button>
+      </div>
+      <div class="ai-ideas-actions">
+        <button id="ai-ideas-manual-btn" class="pill-btn ratio-btn" type="button">Ajustes IA</button>
+        <button id="ai-ideas-share-btn" class="btn-primary ai-ideas-share" type="button">Compartir ↗</button>
+      </div>
+      <label id="editorial-strength-control" class="slider-item is-hidden">
+        <span class="slider-meta"><span>Fuerza artística</span><span id="editorial-strength-val" class="slider-val">78%</span></span>
+        <input id="editorial-strength-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="78">
+      </label>
+      <div id="ai-ideas-list" class="ai-ideas-list"></div>
+    </div>
 
     <!-- Tira de miniaturas (solo si hay varias fotos) -->
     <section id="thumb-strip-wrap" class="thumb-strip-wrap is-hidden" aria-label="Fotos cargadas">
@@ -450,7 +450,11 @@
 
     <!-- Panel colapsable de Estilo principal y su fuerza -->
     <section id="style-drawer" class="tool-drawer is-hidden" aria-label="Estilo principal y su fuerza">
-      <div class="drawer-head"><span class="drawer-head-title">Estilos</span><button class="drawer-close" type="button" aria-label="Cerrar panel">✕</button></div>
+      <div class="drawer-head">
+        <span class="drawer-head-title">Estilos</span>
+        <button id="style-none-btn" class="pill-btn ratio-btn" type="button">Ninguno</button>
+        <button class="drawer-close" type="button" aria-label="Cerrar panel">✕</button>
+      </div>
       <div class="strip-head">
         <span class="strip-head-kicker">Estilo</span>
         <span id="preset-readout" class="readout-film">CLASSIC CHROME</span>
@@ -462,11 +466,6 @@
           <span class="slider-meta"><span id="primary-name-val">Classic Chrome</span><span id="opacity-val" class="slider-val">100%</span></span>
           <input id="opacity-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="100">
         </label>
-      </div>
-      <div class="drawer-row drawer-row--tools">
-        <div class="ratio-group">
-          <button id="style-none-btn" class="pill-btn ratio-btn" type="button">Ninguno</button>
-        </div>
       </div>
     </section>
 

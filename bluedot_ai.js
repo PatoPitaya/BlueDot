@@ -13,11 +13,18 @@
         const canvas = document.createElement('canvas');
         canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
         canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        const data = canvas.toDataURL('image/jpeg', 0.82);
-        URL.revokeObjectURL(url);
-        canvas.width = 0; canvas.height = 0;
-        resolve(data);
+        try {
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          let data = canvas.toDataURL('image/jpeg', 0.82);
+          // Match the function's limit for highly textured or noisy photos.
+          if (data.length > 1500000) data = canvas.toDataURL('image/jpeg', 0.68);
+          resolve(data);
+        } catch (error) {
+          reject(error);
+        } finally {
+          URL.revokeObjectURL(url);
+          canvas.width = 0; canvas.height = 0;
+        }
       };
       img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo preparar la foto para IA online.')); };
       img.src = url;
@@ -89,7 +96,8 @@
       const response = await fetch(`${PROJECT_URL}/functions/v1/bluedot-ai`, {
         method: 'POST',
         headers: { apikey: PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mediaType, frames }),
+        body: JSON.stringify({ mediaType, frames, ...(mediaType === 'photo'
+          ? { sceneVersion: 1, language: document.documentElement.lang } : {}) }),
         signal: controller.signal
       });
       const result = await response.json();

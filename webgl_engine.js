@@ -2946,10 +2946,12 @@
       };
     }
 
-    // Default / Urban / Candid People / Night Lights -> Street
+    // Avoid calling every unclassified image a street scene.
+    const urban = hasCandidPeople || (meanEdge > 0.065 && lowerNatureFrac < 0.4 &&
+      Math.max(edgeVertSum, edgeHorizSum) > 1.18 * Math.min(edgeVertSum, edgeHorizSum));
     return {
-      genre: 'street',
-      genreLabel: 'Street',
+      genre: urban ? 'street' : 'other',
+      genreLabel: urban ? 'Street' : 'General',
       portraitMode: 0,
       faceRect: [0.5, 0.5, 0.2, 0.2],
       eyeLeft: [0.45, 0.45],
@@ -2960,74 +2962,67 @@
     };
   }
 
-  function buildSmartAutoRecipe(genre, sceneKey, stats) {
-    if (sceneKey === 'night') {
-      return {
-        label: 'Auto Noche · CineStill + Tide Matte',
-        rationale: 'IA Auto: escena nocturna — rescate de sombras, luces cine y atmósfera cálido/frío.',
-        presetId: 'cinestill-800t', intensity: 0.78, preset2Id: 'tide-matte', intensity2: 0.30,
-        aiLightStrength: 0.85, aiDarkStrength: 0.35,
-        subjectPop: 0.30, skyDrama: 0.15, foregroundAnchor: 0.25, ortonGlow: 0.25, radialLight: 0.45, colorSat: 1.0
-      };
-    }
-    if (sceneKey === 'backlit' || sceneKey === 'overexposed') {
-      return {
-        label: 'Auto Contraluz · Sky Drama + Solar Halo',
-        rationale: 'IA Auto: contraluz/altas luces — recuperación de cielo, luz radial y contraste en suelo.',
-        presetId: 'classic-chrome', intensity: 0.75, preset2Id: 'solar-halo', intensity2: 0.35,
-        aiLightStrength: 0.90, aiDarkStrength: 0.25,
-        subjectPop: 0.40, skyDrama: 0.65, foregroundAnchor: 0.45, ortonGlow: 0.20, radialLight: 0.50, colorSat: 1.0
-      };
-    }
-    if (genre === 'wildlife') {
-      return {
-        label: 'Auto Wildlife · Apex 3D',
-        rationale: 'IA Auto: fauna detectada — relieve 3D de sujeto, brillo en ojos y fondo pizarra.',
-        presetId: 'apex-3d', intensity: 0.90, preset2Id: 'velvia', intensity2: 0.20,
-        aiLightStrength: 0.80, aiDarkStrength: 0.25,
-        subjectPop: 0.75, skyDrama: 0.15, foregroundAnchor: 0.25, ortonGlow: 0.0, radialLight: 0.20, colorSat: 1.05
-      };
-    }
-    if (genre === 'portrait') {
-      return {
-        label: 'Auto Retrato · Portra + Relieve 3D',
-        rationale: 'IA Auto: retrato — piel sedosa, luz cálida direccional y separación suave del fondo.',
-        presetId: 'portra-400', intensity: 0.85, preset2Id: 'solar-halo', intensity2: 0.25,
-        aiLightStrength: 0.85, aiDarkStrength: 0.15,
-        subjectPop: 0.48, skyDrama: 0.10, foregroundAnchor: 0.15, ortonGlow: 0.15, radialLight: 0.35, colorSat: 1.0
-      };
-    }
-    if (genre === 'landscape' || sceneKey === 'flat') {
-      return {
-        label: 'Auto Paisaje · Mist Glow',
-        rationale: 'IA Auto: paisaje — resplandor atmosférico Orton, cielo dramático y primer plano firme.',
-        presetId: 'mist-glow', intensity: 0.85, preset2Id: 'velvia', intensity2: 0.22,
-        aiLightStrength: 0.75, aiDarkStrength: 0.30,
-        subjectPop: 0.15, skyDrama: 0.60, foregroundAnchor: 0.45, ortonGlow: 0.55, radialLight: 0.15, colorSat: 1.05
-      };
-    }
-    if (genre === 'sport') {
-      return {
-        label: 'Auto Sport · Apex 3D + 2383',
-        rationale: 'IA Auto: acción — micro-contraste y separación 3D del atleta sobre el fondo.',
-        presetId: 'apex-3d', intensity: 0.75, preset2Id: 'cinema-2383', intensity2: 0.35,
-        aiLightStrength: 0.80, aiDarkStrength: 0.30,
-        subjectPop: 0.60, skyDrama: 0.20, foregroundAnchor: 0.30, ortonGlow: 0.0, radialLight: 0.20, colorSat: 1.05
-      };
-    }
-    // Street & Underexposed / Balanced urban
-    const isShadowHeavy = stats && (stats.p50 < 0.34 || stats.shadowFrac > 0.35);
-    return {
-      label: isShadowHeavy ? 'Auto Street · Tide Matte + Luz' : 'Auto Street · Chrome + Solar Halo',
-      rationale: 'IA Auto: escena urbana — contraste editorial, tonos turquesa/cálido y relieve sutil.',
-      presetId: isShadowHeavy ? 'tide-matte' : 'classic-chrome',
-      intensity: 0.85,
-      preset2Id: isShadowHeavy ? 'classic-neg' : 'solar-halo',
-      intensity2: 0.28,
-      aiLightStrength: isShadowHeavy ? 0.90 : 0.72,
-      aiDarkStrength: isShadowHeavy ? 0.25 : 0.30,
-      subjectPop: 0.32, skyDrama: 0.25, foregroundAnchor: 0.25, ortonGlow: 0.10, radialLight: 0.35, colorSat: 1.0
+  // Keep the subject and the lighting independent: a backlit animal is still wildlife.
+  function buildSmartAutoRecipe(genre, sceneKey, stats, vision = null, idea = null) {
+    const { p10, p50, p98, shadowFrac, chroma, noiseScore } = stats;
+    const night = sceneKey === 'night';
+    const contrast = p98 - p10;
+    const harsh = clamp((contrast - 0.65) * 2.5, 0, 1);
+    const shadows = clamp(shadowFrac + Math.max(0, 0.42 - p50), 0, 1);
+    const highlights = clamp((p98 - 0.8) * 5, 0, 1);
+    // Film, mix, subject separation, local contrast, saturation bias.
+    const styles = {
+      wildlife: ['apex-3d', 0.21, 0.21, 1.16, 0.025],
+      portrait: ['portra-400', 0.24, 0.09, 0.58, -0.01],
+      street: [night ? 'cinestill-800t' : 'classic-chrome', 0.28, 0, 1.08, -0.035],
+      landscape: ['velvia', 0.19, 0, 1.04, 0.035],
+      sport: ['cinema-2383', 0.23, 0.18, 1.2, 0.02],
+      architecture: ['classic-neg', 0.17, 0, 1.18, -0.025],
+      macro: ['apex-3d', 0.12, 0.14, 1.14, 0.01],
+      food: ['portra-400', 0.13, 0.08, 0.94, 0.025],
+      product: ['classic-chrome', 0.04, 0.06, 0.95, 0],
+      other: ['classic-chrome', 0.08, 0, 0.9, 0]
     };
+    const [film, mix, pop, detail, sat] = styles[genre] || styles.other;
+    const value = (key, fallback, min, max) =>
+      clamp(idea && Number.isFinite(idea[key]) ? idea[key] : fallback, min, max);
+    const focal = vision ? vision.hasSubject === true : pop > 0;
+    const sky = vision ? vision.hasSky === true : genre === 'landscape';
+    const clean = 1 - noiseScore * 0.45;
+    const light = 0.22 + shadows * 0.26 + highlights * 0.09 + (sceneKey === 'flat' ? 0.12 : 0);
+    const vivid = clamp((chroma - 0.16) * 3, 0, 1);
+    return {
+      title: idea?.title, rationale: idea?.rationale,
+      presetId: idea?.presetId || film,
+      intensity: value('intensity', mix, 0, 0.65) * (1 - harsh * 0.22 - vivid * 0.18),
+      aiLightStrength: value('aiLightStrength', light, 0, 0.55) * (night ? 0.72 : 1),
+      colorSat: value('colorSat', 1 + sat, 0.88, 1.08) - vivid * 0.035,
+      subjectPop: focal ? value('subjectPop', pop, 0, 0.25) * clean : 0,
+      skyDrama: sky ? value('skyDrama', highlights * 0.19, 0, 0.23) : 0,
+      foregroundAnchor: value('foregroundAnchor', genre === 'landscape' ? 0.09 : 0, 0, 0.17) * (1 - shadows),
+      sceneEdit: {
+        genre,
+        x: focal && Number.isFinite(vision?.focusX) ? clamp(vision.focusX, 0, 1) : null,
+        y: focal && Number.isFinite(vision?.focusY) ? clamp(vision.focusY, 0, 1) : null,
+        shadowGain: value('shadowGain', night ? 0.62 : 0.85 + shadows * 0.3, 0, 1.35) * clean,
+        highlightGain: value('highlightGain', 0.84 + highlights * 0.4, 0, 1.35),
+        detailGain: value('detailGain', detail, 0, genre === 'portrait' ? 0.8 : 1.35) * clean * (1 - harsh * 0.2)
+      }
+    };
+  }
+
+  // Keep the original analysis immutable for manual edits, undo and other layers.
+  function profileForRender(opts) {
+    const p = opts.aiProfile;
+    const edit = opts.sceneEdit;
+    if (!p || !edit) return p || null;
+    const x = edit.x ?? p.subjectX;
+    const y = edit.y ?? p.subjectY;
+    const sameFace = edit.genre === p.genre && Math.hypot(x - p.subjectX, y - p.subjectY) < 0.18;
+    return { ...p, subjectX: x, subjectY: y, portraitMode: sameFace ? p.portraitMode : 0,
+      shadowLift: Math.min(0.85, p.shadowLift * edit.shadowGain),
+      highlightRec: Math.min(0.75, p.highlightRec * edit.highlightGain),
+      localContrast: Math.min(0.18, p.localContrast * edit.detailGain) };
   }
 
   function buildAiCreativeIdeas(genre, sceneKey, stats) {
@@ -3155,135 +3150,35 @@
     return ideas;
   }
 
-  function buildCreativeSuggestions(genre, isNight, isOver) {
-    if (genre === 'street') {
-      if (isNight) {
-        return [
-          {
-            title: 'Pro-Mist Glow · Tide Matte + 800T',
-            rationale: 'Glow nocturno en farolas/neones, negros mate y película 800T.',
-            presetId: 'tide-matte', intensity: 0.85, preset2Id: 'cinestill-800t', intensity2: 0.40,
-            radialLight: 0.45, ortonGlow: 0.15, fxGlow: 0.48, fxFilm: 0.40, fxGrain: 0.30
-          },
-          {
-            title: 'Neon Noir · Cyberpunk 65% + HDR',
-            rationale: 'Sombras índigo limpias, detalle HDR nocturno y neones sin quemar.',
-            presetId: 'cyberpunk', intensity: 0.65, preset2Id: 'cinestill-800t', intensity2: 0.40,
-            fxHdr: 0.38, fxGlow: 0.30
-          }
-        ];
-      }
-      return [
-        {
-          title: 'Tide Street · Film + Grain + Matte',
-          rationale: 'Estética callejera 35mm: negros mate, grano orgánico y cian-turquesa.',
-          presetId: 'tide-matte', intensity: 0.85, preset2Id: 'classic-chrome', intensity2: 0.25,
-          subjectPop: 0.30, skyDrama: 0.25, fxFilm: 0.45, fxGrain: 0.32
-        },
-        {
-          title: 'Solar Halo · Glow + Relieve 3D',
-          rationale: 'Foco de luz cálida en el sujeto callejero con Glow suave y sombras profundas.',
-          presetId: 'classic-chrome', intensity: 0.70, preset2Id: 'solar-halo', intensity2: 0.40,
-          radialLight: 0.55, subjectPop: 0.35, fxGlow: 0.35
-        }
-      ];
-    }
-
-    if (genre === 'portrait') {
-      if (isNight) {
-        return [
-          {
-            title: 'Dreaming Portrait · 800T + Glow',
-            rationale: 'Retrato nocturno con piel sedosa, Glow en luces y ambiente de cine.',
-            presetId: 'cinestill-800t', intensity: 0.75, preset2Id: 'portra-400', intensity2: 0.35,
-            subjectPop: 0.45, radialLight: 0.45, fxGlow: 0.42, fxDream: 0.32
-          },
-          {
-            title: 'Neon Editorial · Cyberpunk + Portra',
-            rationale: 'Piel limpia combinada con acentos neón y película 35mm.',
-            presetId: 'cyberpunk', intensity: 0.50, preset2Id: 'portra-400', intensity2: 0.45,
-            fxFilm: 0.35, fxGrain: 0.26
-          }
-        ];
-      }
-      return [
-        {
-          title: 'Dreaming Light · Portra 80% + Dream',
-          rationale: 'Piel dorada sedosa con Dreaming pastel y foco radial envolvente.',
-          presetId: 'portra-400', intensity: 0.80, preset2Id: 'solar-halo', intensity2: 0.28,
-          subjectPop: 0.50, radialLight: 0.40, fxDream: 0.42, fxGlow: 0.28
-        },
-        {
-          title: '35mm Documentary · Chrome + Film + Grain',
-          rationale: 'Retrato documental analógico con grano fino y textura 35mm.',
-          presetId: 'classic-chrome', intensity: 0.75, preset2Id: 'portra-400', intensity2: 0.35,
-          fxFilm: 0.55, fxGrain: 0.32
-        }
-      ];
-    }
-
-    if (genre === 'wildlife') {
-      return [
-        {
-          title: 'Apex 3D · Relieve Fauna 75% + Ojos',
-          rationale: 'Sujeto tridimensional nítido, brillo en ojos y fondo frío pizarra.',
-          presetId: 'apex-3d', intensity: 0.90, preset2Id: 'velvia', intensity2: 0.20,
-          subjectPop: 0.75, foregroundAnchor: 0.25
-        },
-        {
-          title: 'Wild Color · Velvia 80% + Chrome 30%',
-          rationale: 'Pelaje nítido, ojos brillantes y verdes profundos sin perder naturalidad.',
-          presetId: 'velvia', intensity: 0.80, preset2Id: 'classic-chrome', intensity2: 0.30
-        }
-      ];
-    }
-
-    if (genre === 'landscape') {
-      if (isOver) {
-        return [
-          {
-            title: 'Mist Glow · Cielo 60% + Glow 55%',
-            rationale: 'Recupera altas luces del cielo con resplandor Orton pictórico y suelo firme.',
-            presetId: 'mist-glow', intensity: 0.85, preset2Id: 'nostalgic-neg', intensity2: 0.25,
-            skyDrama: 0.60, foregroundAnchor: 0.40, ortonGlow: 0.55
-          },
-          {
-            title: 'Sunset Halo · Solar Halo 60% + GTA Vice 35%',
-            rationale: 'Atardeceres cálidos coral-dorado con cielos turquesa intensos.',
-            presetId: 'solar-halo', intensity: 0.60, preset2Id: 'gta-vice', intensity2: 0.35,
-            skyDrama: 0.45, radialLight: 0.50
-          }
-        ];
-      }
-      return [
-        {
-          title: 'Mist Glow · Paisaje Atmosférico',
-          rationale: 'Resplandor sedoso en luces altas, negros profundos y tonos cálidos.',
-          presetId: 'mist-glow', intensity: 0.88, preset2Id: 'velvia', intensity2: 0.22,
-          skyDrama: 0.60, foregroundAnchor: 0.40, ortonGlow: 0.55
-        },
-        {
-          title: 'Epic Nature · Velvia 85% + Cinema 2383 25%',
-          rationale: 'Verdes esmeralda, cielos profundos y profundidad de diapositiva clásica.',
-          presetId: 'velvia', intensity: 0.85, preset2Id: 'cinema-2383', intensity2: 0.25
-        }
-      ];
-    }
-
-    // Sport
-    return [
-      {
-        title: 'Apex Action · Relieve 3D + Cinema 2383',
-        rationale: 'Separa el sujeto en movimiento del fondo con micro-contraste y negros firmes.',
-        presetId: 'apex-3d', intensity: 0.78, preset2Id: 'cinema-2383', intensity2: 0.32,
-        subjectPop: 0.60, foregroundAnchor: 0.25
-      },
-      {
-        title: 'Stadium Pulse · Velvia 75% + 800T 35%',
-        rationale: 'Impacto visual en pista/estadio con foco en luces y uniformes.',
-        presetId: 'velvia', intensity: 0.75, preset2Id: 'cinestill-800t', intensity2: 0.35
-      }
-    ];
+  function buildCreativeSuggestions(genre, sceneKey, stats, base) {
+    const en = document.documentElement.lang === 'en';
+    const labels = {
+      wildlife: ['Textura natural', 'Natural texture', 'Conserva el detalle del animal y suaviza el fondo.', 'Keep animal detail with gentle background separation.'],
+      portrait: ['Piel natural', 'Natural skin', 'Suaviza el contraste sin enfriar la piel.', 'Soften contrast while keeping skin warm.'],
+      landscape: ['Profundidad', 'Depth', 'Equilibra el cielo y el primer plano.', 'Balance the sky and foreground.'],
+      sport: ['Acción nítida', 'Crisp action', 'Separa al protagonista sin añadir movimiento.', 'Separate the subject without adding blur.'],
+      street: ['Calle documental', 'Documentary street', 'Controla el color y conserva el contraste urbano.', 'Restrain color and preserve urban contrast.'],
+      other: ['Color fiel', 'True color', 'Conserva los tonos originales con un ajuste suave.', 'Keep the original colors with a gentle correction.']
+    };
+    const label = labels[genre] || labels.other;
+    const night = sceneKey === 'night';
+    const bright = stats.p98 > 0.91;
+    const first = buildSmartAutoRecipe(genre, sceneKey, stats, null, {
+      title: label[en ? 1 : 0], rationale: label[en ? 3 : 2],
+      intensity: 0.09, colorSat: 1, detailGain: genre === 'portrait' ? 0.42 : 1.22,
+      subjectPop: 0.23, aiLightStrength: base.aiLightStrength * 0.8
+    });
+    const second = buildSmartAutoRecipe(genre, sceneKey, stats, null, {
+      title: night ? (en ? 'Night atmosphere' : 'Ambiente nocturno')
+        : bright ? (en ? 'Soft highlights' : 'Luces suaves') : (en ? 'Open shadows' : 'Sombras abiertas'),
+      rationale: night ? (en ? 'Keep deep blacks and soften bright lights.' : 'Mantiene los negros profundos y suaviza las luces.')
+        : bright ? (en ? 'Give priority to bright areas.' : 'Prioriza el detalle en las zonas luminosas.')
+          : (en ? 'Lift darker areas with restrained contrast.' : 'Aclara las zonas oscuras con contraste moderado.'),
+      presetId: night ? 'cinema-2383' : bright ? 'portra-400' : 'tide-matte',
+      intensity: 0.34, aiLightStrength: 0.53, shadowGain: night ? 0.32 : bright ? 0.7 : 1.32,
+      highlightGain: 1.32, detailGain: 0.75, colorSat: 0.96
+    });
+    return [first, second];
   }
 
   // ---------- Main Engine Class ----------
@@ -3399,7 +3294,7 @@
       let hist = new Uint32Array(256);
       let lumaBuf = new Float32Array(total);
 
-      let sumLuma = 0.0;
+      let sumLuma = 0.0, sumChroma = 0.0;
       let shadowCount = 0;
       let veryDarkCount = 0;
       let brightCount = 0;
@@ -3422,6 +3317,7 @@
 
         const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
         const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        sumChroma += maxC - minC;
         const sat = maxC > 0.05 ? (maxC - minC) / maxC : 1.0;
         if (lum > 0.16 && lum < 0.82 && sat < 0.24) {
           neutR += r;
@@ -3640,8 +3536,6 @@
         summary += ' · RUIDO ALTO';
       }
 
-      const suggestions = buildCreativeSuggestions(subject.genre, isNight, isOver);
-
       // Compute "IA Dark" Chiaroscuro Profile & Dark/Monochrome Suggestions
       const darkExposure = isNight
         ? clamp(-0.14 - Math.max(0, p50 - 0.15) * 0.4, -0.32, -0.14)
@@ -3689,7 +3583,9 @@
         subject.portraitMode > 0
       );
 
-      const autoRecipe = buildSmartAutoRecipe(subject.genre, sceneKey, { meanLuma, p10, p50, p98, shadowFrac });
+      const stats = { meanLuma, p10, p50, p98, shadowFrac, chroma: sumChroma / total, noiseScore };
+      const autoRecipe = buildSmartAutoRecipe(subject.genre, sceneKey, stats);
+      const suggestions = buildCreativeSuggestions(subject.genre, sceneKey, stats, autoRecipe);
       const aiIdeas = buildAiCreativeIdeas(subject.genre, sceneKey, { meanLuma, p10, p50, p98, shadowFrac });
 
       // Detect strong edge distractions near left/right borders to hint "🧹 Eliminar"
@@ -3751,7 +3647,7 @@
         natW,
         natH,
         smartCropOffset,
-        stats: { meanLuma, p10, p50, p98, shadowFrac }
+        stats
       };
     }
 
@@ -3847,7 +3743,7 @@
       const zoom = typeof opts.zoom === 'number' ? opts.zoom : 1.0;
       const angle = typeof opts.angle === 'number' ? opts.angle : 0.0;
       const cropOffset = opts.cropOffset || { x: 0, y: 0 };
-      const aiProfile = opts.aiProfile || null;
+      const aiProfile = profileForRender(opts);
       const { light: aiLightStrength, dark: aiDarkStrength } = resolveAIStrengths(opts);
       const aiActive = (aiLightStrength > 0.005 || aiDarkStrength > 0.005) && !!aiProfile;
       const colorSat = typeof opts.colorSat === 'number' ? opts.colorSat : 1.0;
@@ -4083,7 +3979,7 @@
       const zoom = typeof opts.zoom === 'number' ? opts.zoom : 1.0;
       const angle = typeof opts.angle === 'number' ? opts.angle : 0.0;
       const cropOffset = opts.cropOffset || { x: 0, y: 0 };
-      const aiProfile = opts.aiProfile || null;
+      const aiProfile = profileForRender(opts);
       const { light: aiLightStrength, dark: aiDarkStrength } = resolveAIStrengths(opts);
       const aiActive = (aiLightStrength > 0.005 || aiDarkStrength > 0.005) && !!aiProfile;
       const colorSat = typeof opts.colorSat === 'number' ? opts.colorSat : 1.0;
@@ -4804,6 +4700,7 @@
     }
   }
 
+  BlueDotEngine.buildSmartAutoRecipe = buildSmartAutoRecipe;
   BlueDotEngine.computeTransformState = computeTransformState;
   BlueDotEngine.computeCropRect = computeCropRect;
   BlueDotEngine.computeSmartOffsetForCrop = computeSmartOffsetForCrop;

@@ -663,8 +663,16 @@
       el.style.overflow = '';
       if (openDrawer !== id) {
         el.classList.add('is-hidden');
+        requestAnimationFrame(syncEditorialStage);
       }
     }, 190);
+  }
+
+  function syncPreviewLayout() {
+    const ideasOpen = !!aiIdeasPanel && !aiIdeasPanel.classList.contains('is-hidden');
+    editorScreen.classList.toggle('is-ideas-open', ideasOpen);
+    editorScreen.classList.toggle('is-preview-expanded', !!openDrawer || ideasOpen);
+    requestAnimationFrame(syncEditorialStage);
   }
 
   function setDrawer(name) {
@@ -729,7 +737,7 @@
       renderCaptionDrawerUI();
     }
     updateHeaderControls();
-    requestAnimationFrame(() => syncEditorialStage());
+    syncPreviewLayout();
   }
 
   // Las herramientas se muestran al entrar; un toque corto puede ocultarlas
@@ -877,6 +885,7 @@
       } else {
         baseSummary = photo.aiProfile.summary;
       }
+      if (photo.sceneEdit) baseSummary = sceneName(photo.sceneEdit.genre) + ' · ' + lightPct + '%';
       aiBadge.textContent = rawPrefix + baseSummary;
       aiBadge.classList.remove('is-hidden');
     } else {
@@ -1178,7 +1187,8 @@
       return;
     }
 
-    const frameOn = !!photo.frameEnabled && openDrawer !== 'crop';
+    const showBranding = openDrawer === 'frame' || !editorScreen.classList.contains('is-preview-expanded');
+    const frameOn = !!photo.frameEnabled && showBranding;
     if (frameOn && previewWrapper) {
       const pw = Math.max(120, previewWrapper.clientWidth - 4);
       const ph = Math.max(120, previewWrapper.clientHeight - 4);
@@ -1244,7 +1254,7 @@
     }
 
     if (editorialStampCanvas && previewCanvas) {
-      const stampOn = photo.stampEnabled !== false && openDrawer !== 'crop';
+      const stampOn = photo.stampEnabled !== false && showBranding;
       const rect = previewCanvas.getBoundingClientRect();
       const slotRect = editorialPhotoSlot.getBoundingClientRect();
       if (!stampOn || rect.width < 10 || rect.height < 10) {
@@ -1327,6 +1337,7 @@
     const activeOffset = ensureCropOffsetForMode(photo, photo.cropMode);
     const baseOpts = {
       aiProfile: photo.aiProfile,
+      sceneEdit: photo.sceneEdit,
       aiLightStrength: photo.aiLightStrength,
       aiDarkStrength: photo.aiDarkStrength,
       colorSat: photo.colorSat,
@@ -1553,24 +1564,76 @@
     // la foto o con la ✕ del cajón.
   }
 
-  function applySmartAutoRecipe() {
+  const sceneNames = {
+    wildlife: ['Fauna', 'Wildlife'], portrait: ['Retrato', 'Portrait'], street: ['Calle', 'Street'],
+    sport: ['Acción', 'Action'], landscape: ['Paisaje', 'Landscape'], architecture: ['Arquitectura', 'Architecture'],
+    macro: ['Macro', 'Macro'], product: ['Producto', 'Product'], food: ['Gastronomía', 'Food'], other: ['General', 'General']
+  };
+  const sceneText = (es, en) => document.documentElement.lang === 'en' ? en : es;
+  const sceneName = (genre) => sceneText(...(sceneNames[genre] || sceneNames.other));
+  let pendingAuto = null;
+
+  function requestScene(photo) {
+    const profile = photo?.aiProfile;
+    if (!profile || profile.cloudAiSummary || photo.sceneRequest || !navigator.onLine || !window.BlueDotCloudAI) return;
+    photo.sceneRequest = window.BlueDotCloudAI.analyzePhoto(photo.decodedBlob || photo.file).then((cloud) => {
+      if (photo.aiProfile !== profile) return;
+      const ideas = cloud.ideas?.filter((idea) => idea && presetById[idea.presetId] && Number.isFinite(idea.intensity));
+      if (!ideas?.length) throw new Error('Invalid recipe');
+      // Older deployments return visual suggestions without a structured subject or focus.
+      const structured = Object.prototype.hasOwnProperty.call(sceneNames, cloud.genre);
+      const genre = structured ? cloud.genre : profile.genre;
+      const recipes = ideas.map((idea) => window.BlueDotEngine.buildSmartAutoRecipe(
+        genre, profile.sceneKey, profile.stats, structured ? cloud : null, idea));
+      profile.cloudAiSummary = cloud.summary || recipes[0].rationale || sceneName(genre);
+      profile.cloudGenre = structured ? genre : null;
+      profile.autoRecipe = recipes[0];
+      profile.suggestions = recipes.slice(1);
+    }).catch(() => {
+      if (photos[activeIndex] === photo && !aiIdeasPanel.classList.contains('is-hidden')) {
+        showToast(sceneText('Análisis en línea no disponible. Usando ajustes locales.', 'Online analysis unavailable. Using local adjustments.'));
+      }
+    }).finally(() => {
+      photo.sceneRequest = null;
+      if (photos[activeIndex] === photo && photo.aiProfile === profile && !aiIdeasPanel.classList.contains('is-hidden')) {
+        showAiIdeasPanel(photo);
+      }
+    });
+  }
+
+  async function applySmartAutoRecipe() {
     const photo = photos[activeIndex];
-    if (!photo || !photo.aiProfile || !photo.aiProfile.autoRecipe) return;
+    if (!photo?.aiProfile?.autoRecipe) return;
+    if (photo.sceneRequest) {
+      const intent = pendingAuto = {};
+      const before = historyFingerprint(snapshotEditState(photo));
+      const layer = photo.activeLayerIndex;
+      showAiIdeasPanel(photo, 'auto');
+      await photo.sceneRequest;
+      if (pendingAuto !== intent) return;
+      pendingAuto = null;
+      if (photos[activeIndex] !== photo || !photo.aiProfile || aiIdeasPanel.classList.contains('is-hidden')
+          || layer !== photo.activeLayerIndex || before !== historyFingerprint(snapshotEditState(photo))) return;
+    }
     const rec = photo.aiProfile.autoRecipe;
     applyPhotoAIRecipe(photo, rec, true);
+    pushEditHistory(photo, true);
     updateHeaderControls();
     redrawPreview();
     refreshSwatchesForActivePhoto();
-    showToast(rec.rationale || rec.label, 3000);
+    showAiIdeasPanel(photo, 'auto');
+    showToast(rec.rationale || sceneText('Ajuste local', 'Local adjustment') + ' · ' + sceneName(rec.sceneEdit.genre), 3000);
   }
 
   function applyPhotoAIRecipe(photo, recipe, automatic) {
+    selectAdjustmentLayer(photo);
     const bounded = (key, max, fallback = 0) => {
       const value = Number.isFinite(recipe[key]) ? recipe[key] : fallback;
       return Math.max(0, Math.min(max, value));
     };
     if (photo.editorialMode === 4) photo.fusionMode = 0;
     photo.editorialMode = 0;
+    photo.sceneEdit = recipe.sceneEdit || null;
     if (presetById[recipe.presetId]) photo.presetId = recipe.presetId;
     photo.intensity = bounded('intensity', automatic ? 0.35 : 0.65, 0.3);
     photo.preset2Id = !automatic && presetById[recipe.preset2Id] ? recipe.preset2Id : null;
@@ -1673,6 +1736,7 @@
   function turnAIOff() {
     const photo = photos[activeIndex];
     if (!photo) return;
+    photo.sceneEdit = null;
     photo.aiLightStrength = 0.0;
     photo.aiDarkStrength = 0.0;
     updateHeaderControls();
@@ -1822,6 +1886,7 @@
       p.aiLightStrength = current.aiLightStrength;
       p.aiDarkStrength = current.aiDarkStrength;
       p.colorSat = current.colorSat;
+      if (p !== current) p.sceneEdit = null;
       p.subjectPop = current.subjectPop;
       p.skyDrama = current.skyDrama;
       p.foregroundAnchor = current.foregroundAnchor;
@@ -1911,6 +1976,7 @@
           preset2Id: null,
           intensity2: 0.35,
           aiLightStrength: 1.0,
+          sceneEdit: null,
           aiDarkStrength: 0.0,
           colorSat: 1.0,
       // Tono manual (neutro por defecto: no altera la imagen)
@@ -2131,7 +2197,7 @@
     });
   }
 
-  function activateEditorialIdea(photo, mode) {
+  function selectAdjustmentLayer(photo) {
     if (window.BlueDotLayers) {
       const layers = window.BlueDotLayers.ensurePhotoLayers(photo);
       if (layers[photo.activeLayerIndex].type !== 'adjustment') {
@@ -2139,6 +2205,10 @@
         if (adjustment >= 0) window.BlueDotLayers.loadLayerIntoPhoto(photo, adjustment);
       }
     }
+  }
+
+  function activateEditorialIdea(photo, mode) {
+    selectAdjustmentLayer(photo);
     if (photo.editorialMode === 4 && mode !== 4) photo.fusionMode = 0;
     if (photo.editorialMode !== mode || photo.editorialStrength <= 0) {
       photo.editorialStrength = mode === 4 ? 0.88 : 0.78;
@@ -2175,34 +2245,46 @@
   });
 
   function hideAiIdeasPanel() {
+    pendingAuto = null;
     if (aiIdeasPanel) aiIdeasPanel.classList.add('is-hidden');
     aiDrawerBtn.setAttribute('aria-expanded', 'false');
+    syncPreviewLayout();
   }
 
   function showAiIdeasPanel(photo, activeId) {
     if (!aiIdeasPanel || !aiIdeasList || !photo || !photo.aiProfile) return;
     aiIdeasList.innerHTML = '';
     const items = [];
-    items.push({ kind: 'auto', icon: '✦', title: 'Auto IA', desc: 'Receta completa según esta foto' });
-    const genre = photo.aiProfile.genre;
-    const recommended = genre === 'sport' ? 2 : (genre === 'landscape' ? 3 : 1);
-    [
-      EDITORIAL_IDEAS.find((idea) => idea.mode === recommended),
-      ...EDITORIAL_IDEAS.filter((idea) => idea.mode !== recommended)
-    ].forEach((idea) => items.push({ ...idea, kind: 'editorial' }));
-    const sugs = photo.aiProfile.suggestions || [];
+    const profile = photo.aiProfile;
+    const genre = profile.cloudGenre || profile.genre;
+    const localLabel = sceneText('Estimación local', 'Local estimate') + ' · ' + sceneName(genre);
+    const waiting = !!photo.sceneRequest;
+    items.push({ kind: 'auto', icon: '✦',
+      title: sceneText('Auto IA', 'Auto AI') + (profile.cloudGenre ? ' · ' + sceneName(genre) : ''),
+      desc: waiting ? sceneText('Analizando sujeto, luz y color…', 'Analyzing subject, light and color…')
+        : profile.cloudAiSummary || localLabel });
+    const sugs = profile.suggestions || [];
     sugs.slice(0, 3).forEach((sug, i) => {
       items.push({
         kind: 'sug', icon: ['◈', '☾', '✧'][i % 3],
-        title: sug.title || 'Idea IA',
+        title: (waiting ? 'Local · ' : '') + (sug.title || 'Idea IA'),
         desc: sug.rationale || 'Ajuste sugerido por la IA',
         sugIndex: i
       });
     });
-    if (!items.length) return;
+    const recommended = { wildlife: 1, sport: 2, landscape: 3 }[genre];
+    const art = [...EDITORIAL_IDEAS].sort((a, b) => Number(b.mode === recommended) - Number(a.mode === recommended));
+    art.forEach((idea) => items.push({ ...idea, kind: 'editorial' }));
     items.forEach((item) => {
+      if (item.mode === art[0].mode) {
+        const heading = document.createElement('span');
+        heading.className = 'ai-ideas-title';
+        heading.textContent = sceneText('Efectos artísticos', 'Artistic effects');
+        aiIdeasList.appendChild(heading);
+      }
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.disabled = item.kind === 'auto' && waiting && !!pendingAuto;
       btn.className = 'ai-idea-card' + (activeId && item.kind === activeId ? ' is-active' : '');
       if (item.kind === 'editorial') btn.dataset.editorialMode = String(item.mode);
       const icon = document.createElement('span');
@@ -2220,12 +2302,14 @@
       btn.appendChild(icon);
       btn.appendChild(text);
       btn.addEventListener('click', () => {
+        pendingAuto = null;
         if (item.kind === 'editorial') {
           selectEditorialIdea(photo, item.mode);
           return;
         }
         if (item.kind === 'auto') {
           applySmartAutoRecipe();
+          return;
         } else {
           photo.sugIndex = item.sugIndex;
           applySuggestion(sugs[item.sugIndex]);
@@ -2241,6 +2325,7 @@
     syncEditorialIdeaUI(photo);
     aiIdeasPanel.classList.remove('is-hidden');
     aiDrawerBtn.setAttribute('aria-expanded', 'true');
+    syncPreviewLayout();
   }
 
   if (aiIdeasClose) {
@@ -2964,6 +3049,7 @@
         forceScreenSharpen,
         onProgress,
         aiProfile: photo.aiProfile,
+        sceneEdit: photo.sceneEdit,
         aiLightStrength: photo.aiLightStrength,
         aiDarkStrength: photo.aiDarkStrength,
         colorSat: photo.colorSat,
@@ -3180,7 +3266,7 @@
 
   const EDIT_HISTORY_KEYS = [
     'presetId', 'intensity', 'preset2Id', 'intensity2',
-    'aiLightStrength', 'aiDarkStrength', 'colorSat',
+    'aiLightStrength', 'aiDarkStrength', 'colorSat', 'sceneEdit',
     'subjectPop', 'skyDrama', 'foregroundAnchor', 'ortonGlow', 'radialLight',
     'exposure', 'contrast', 'shadowLift', 'highlightRecover',
     'warmth', 'tint', 'satWarm', 'satCool',
@@ -3361,6 +3447,7 @@
     const photo = photos[activeIndex];
     if (!photo) return;
     // Reset = foto intacta: sin estilo (NATURAL), sin IA, nada seleccionado.
+    photo.sceneEdit = null;
     photo.presetId = DEFAULT_PRESET_ID;
     photo.intensity = 0.0;
     photo.preset2Id = null;
@@ -3486,23 +3573,10 @@
   aiDrawerBtn.addEventListener('click', () => {
     // El recuadro IA abre las ideas directo (un toque menos);
     // los ajustes manuales de IA viven en el botón "Ajustes IA %" del panel.
-    editorScreen.classList.remove('is-manual-open');
-    if (manualModeBtn) manualModeBtn.setAttribute('aria-expanded', 'false');
     if (openDrawer) setDrawer(null);
     const photo = photos[activeIndex];
+    requestScene(photo);
     showAiIdeasPanel(photo);
-    if (photo && window.BlueDotCloudAI && !photo.cloudAiIdeasLoading) {
-      photo.cloudAiIdeasLoading = true;
-      const source = photo.decodedBlob || photo.file;
-      window.BlueDotCloudAI.analyzePhoto(source).then((cloud) => {
-        if (photos[activeIndex] !== photo || !cloud.ideas || !cloud.ideas.length) return;
-        photo.aiProfile.suggestions = cloud.ideas;
-        photo.aiProfile.cloudAiSummary = cloud.summary || '';
-        if (!aiIdeasPanel.classList.contains('is-hidden')) showAiIdeasPanel(photo);
-      }).catch((err) => {
-        if (navigator.onLine) showToast(`${err.message} Se mantienen las ideas locales.`, 3000);
-      }).finally(() => { photo.cloudAiIdeasLoading = false; });
-    }
   });
   if (manualModeBtn) {
     manualModeBtn.addEventListener('click', () => {
@@ -3518,7 +3592,7 @@
   sharpDrawerBtn.addEventListener('click', () => setDrawer('sharp'));
   blendDrawerBtn.addEventListener('click', () => setDrawer('blend'));
   if (styleDrawerBtn) styleDrawerBtn.addEventListener('click', () => setDrawer('style'));
-  document.querySelectorAll('#editor-screen .drawer-close').forEach((btn) => {
+  document.querySelectorAll('#editor-screen .tool-drawer .drawer-close').forEach((btn) => {
     btn.addEventListener('click', () => setDrawer(openDrawer));
   });
 
@@ -3584,9 +3658,9 @@
   // IA Auto: aplica la receta y abre el panel de opciones IA
   // (ideas opcionales para comparar con un click).
   aiAutoBtn.addEventListener('click', () => {
-    applySmartAutoRecipe();
     if (openDrawer) setDrawer(null);
-    showAiIdeasPanel(photos[activeIndex], 'auto');
+    requestScene(photos[activeIndex]);
+    applySmartAutoRecipe();
   });
   aiLightBtn.addEventListener('click', toggleAILight);
   aiDarkBtn.addEventListener('click', toggleAIDark);
