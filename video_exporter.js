@@ -6,11 +6,10 @@
   'use strict';
 
   const MIME_CANDIDATES = [
-    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
     'video/mp4;codecs=avc1,mp4a.40.2',
     'video/mp4',
-    'video/webm;codecs=vp9,opus',
     'video/webm;codecs=vp8,opus',
+    'video/webm;codecs=vp9,opus',
     'video/webm'
   ];
 
@@ -39,64 +38,18 @@
   }
 
   function computeExportDimensions(srcW, srcH, formatId, maxTexSize, videoQuality, transform) {
-    const isMaster = videoQuality === 'master';
-    const t = transform || {};
-    const rotStep = (((Math.round((t.rotateDeg || 0) / 90) % 4) + 4) % 4) * 90;
-    const swapDims = rotStep === 90 || rotStep === 270;
-    const rawW = Math.max(2, srcW || 1920);
-    const rawH = Math.max(2, srcH || 1080);
-    const w0 = swapDims ? rawH : rawW;
-    const h0 = swapDims ? rawW : rawH;
-    const texCap = typeof maxTexSize === 'number' && maxTexSize > 0 ? maxTexSize : 4096;
-
-    if (isMaster) {
-      const cap4k = Math.min(texCap, 3840);
-      if (formatId === '9:16') {
-        const h = Math.min(cap4k, Math.max(1920, h0));
-        return { width: toEven((h * 9) / 16), height: toEven(h) };
-      }
-      if (formatId === '4:5') {
-        const maxW = Math.min(cap4k, 2160);
-        const maxH = Math.min(cap4k, 2700);
-        const w = Math.min(maxW, Math.max(1080, Math.min(w0, Math.round(h0 * (4 / 5)))));
-        const h = Math.round((w * 5) / 4);
-        if (h > maxH) {
-          return { width: toEven((maxH * 4) / 5), height: toEven(maxH) };
-        }
-        return { width: toEven(w), height: toEven(h) };
-      }
-      const scale = Math.min(1.0, cap4k / Math.max(w0, h0));
-      return {
-        width: toEven(w0 * scale),
-        height: toEven(h0 * scale)
-      };
-    }
-
-    const cap = Math.min(texCap, 1920);
-    if (formatId === '9:16') {
-      const h = Math.min(1920, cap);
-      return { width: toEven((h * 9) / 16), height: toEven(h) };
-    }
-    if (formatId === '4:5') {
-      const w = Math.min(1080, cap);
-      const h = Math.round((w * 5) / 4);
-      if (h > cap) {
-        return { width: toEven((cap * 4) / 5), height: toEven(cap) };
-      }
-      return { width: toEven(w), height: toEven(h) };
-    }
-    // 16:9 / Original: conserva la orientación tras girar y limita el lado largo.
-    const maxEdge = Math.min(1920, cap);
-    const scale = Math.min(1.0, maxEdge / Math.max(w0, h0));
-    return {
-      width: toEven(w0 * scale),
-      height: toEven(h0 * scale)
-    };
+    const { rotateDeg = 0 } = transform || {};
+    const w = Math.max(2, srcW || 1920);
+    const h = Math.max(2, srcH || 1080);
+    const crop = global.BlueDotVideoEngine.computeVideoCropUV(w, h, formatId, 0, 0, 1, rotateDeg, 0, false);
+    const cap = Math.min(maxTexSize || 4096, videoQuality === 'master' ? 3840 : 1920);
+    const scale = Math.min(1, cap / Math.max(crop.effW, crop.effH));
+    return { width: toEven(crop.effW * scale), height: toEven(crop.effH * scale) };
   }
 
   function buildVideoOutputFilename(baseName, presetSlug, formatId, speed, ext, videoQuality, rotateDeg) {
     const cleanBase = (baseName || 'clip').replace(/\.[^/.]+$/, '');
-    const fmtTag = formatId === '9:16' ? '_Reels9x16' : (formatId === '4:5' ? '_Feed4x5' : '_16x9');
+    const fmtTag = formatId === 'orig' ? '' : '_' + formatId.replace(':', 'x');
     const spdTag = speed < 0.99 ? `_${speed}x` : '';
     const qTag = videoQuality === 'master' ? '_4KMaster' : '';
     const rot = (((Math.round((rotateDeg || 0) / 90) % 4) + 4) % 4) * 90;
@@ -176,6 +129,99 @@
     return Number.isFinite(d) && d > 0 ? d : 0.1;
   }
 
+  function makeResult(data, mimeType, opts, dim) {
+    const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+    const preset = (global.VIDEO_PRESETS || []).find(p => p.id === opts.renderState?.presetId);
+    const filename = buildVideoOutputFilename(opts.fileName, preset?.slug,
+      opts.format || 'orig', opts.speed || 1, ext, opts.videoQuality, opts.transform?.rotateDeg);
+    const file = new File([data], filename, { type: mimeType });
+    return { file, blob: file, filename, mimeType, ext, ...dim };
+  }
+
+  async function encodeVideoFile(opts, media) {
+    const { Input, BlobSource, ALL_FORMATS, BufferTarget, Output, Mp4OutputFormat,
+      WebMOutputFormat, Conversion, VideoSample, Quality, canEncodeVideo } = media;
+    const input = new Input({ source: new BlobSource(opts.sourceFile), formats: ALL_FORMATS });
+    const canvas = document.createElement('canvas');
+    const frame = document.createElement('canvas');
+    const ctx = frame.getContext('2d', { alpha: false });
+    let engine;
+    try {
+      const videoTrack = await input.getPrimaryVideoTrack();
+      if (!videoTrack || !ctx) throw new Error('No se pudo leer la pista de vídeo.');
+      const duration = await input.computeDuration();
+      const start = opts.trimStart || 0;
+      const end = Math.min(duration, opts.trimEnd > start ? opts.trimEnd : duration);
+      if (!(end > start)) throw new Error('Selecciona un tramo de vídeo válido.');
+      const rate = opts.speed || 1;
+      const isMaster = opts.videoQuality === 'master';
+      const dimensions = { width: opts.srcW || await videoTrack.getDisplayWidth(), height: opts.srcH || await videoTrack.getDisplayHeight() };
+      engine = new global.BlueDotVideoEngine(canvas, { preserveDrawingBuffer: true });
+      const dim = computeExportDimensions(dimensions.width, dimensions.height, opts.format, engine.maxTextureSize,
+        opts.videoQuality, opts.transform);
+      const bitrate = Math.min(isMaster ? 24000000 : 16000000,
+        Math.max(2000000, Math.round(dim.width * dim.height * (isMaster ? 2.8 : 4))));
+      const mp4 = await canEncodeVideo('avc', { ...dim, bitrate });
+      const format = mp4 ? new Mp4OutputFormat({ fastStart: 'in-memory' }) : new WebMOutputFormat();
+      const target = new BufferTarget();
+      const output = new Output({ target, format });
+      const audioTrack = rate === 1 ? await input.getPrimaryAudioTrack() : null;
+      const conversion = await Conversion.init({
+        input, output, tracks: 'primary', trim: { start, end }, tags: {},
+        video: {
+          codec: mp4 ? 'avc' : 'vp8',
+          quality: new Quality(bitrate),
+          processedWidth: dim.width,
+          processedHeight: dim.height,
+          forceTranscode: true,
+          // Render each decoded frame on its original timeline, independent of GPU speed.
+          process(sample) {
+            if (frame.width !== sample.displayWidth || frame.height !== sample.displayHeight) {
+              frame.width = sample.displayWidth;
+              frame.height = sample.displayHeight;
+            }
+            sample.draw(ctx, 0, 0);
+            engine.render(frame, {
+              ...opts.renderState, ...opts.transform, format: opts.format || 'orig',
+              targetWidth: dim.width, targetHeight: dim.height,
+              time: sample.timestamp / rate, compareOriginal: false
+            });
+            if (rate === 1) return canvas;
+            return new VideoSample(canvas, { timestamp: sample.timestamp / rate, duration: sample.duration / rate });
+          }
+        },
+        audio: { discard: rate !== 1 }
+      });
+      if (!conversion.isValid || !conversion.utilizedTracks.includes(videoTrack) ||
+          (audioTrack && !conversion.utilizedTracks.includes(audioTrack))) {
+        throw new Error('Este navegador necesita el exportador compatible para este vídeo.');
+      }
+      conversion.onProgress = (pct) => opts.onProgress?.(Math.round(pct * 100));
+      await conversion.execute();
+      if (!target.buffer?.byteLength) throw new Error('El archivo de vídeo resultante está vacío.');
+      return makeResult(target.buffer, mp4 ? 'video/mp4' : 'video/webm', opts, dim);
+    } finally {
+      input.dispose();
+      engine?.dispose();
+      canvas.width = canvas.height = frame.width = frame.height = 0;
+    }
+  }
+
+  async function exportVideo(opts) {
+    if (opts.sourceFile && typeof global.VideoEncoder === 'function' && typeof global.VideoDecoder === 'function') {
+      try {
+        const media = await import('./vendor/mediabunny/mediabunny.min.mjs');
+        return await encodeVideoFile(opts, media);
+      } catch (error) {
+        console.warn('BlueDot video: using the compatible exporter.', error);
+        opts.onFallback?.();
+      }
+    } else {
+      opts.onFallback?.();
+    }
+    return exportTrimmedVideo(opts);
+  }
+
   /**
    * Exports a trimmed segment [trimStart, trimEnd] with real-time WebGL grading + optional audio.
    * Uses captureStream(0) + requestFrame() so each rendered GPU frame is encoded exactly once:
@@ -184,7 +230,6 @@
   async function exportTrimmedVideo(opts) {
     const {
       videoUrl,
-      fileName,
       srcW,
       srcH,
       renderState,
@@ -230,7 +275,7 @@
     let manualFrames = false;
     let recorder = null;
     let rafId = null;
-    let lastRenderAt = 0;
+    let frameId = null;
     let lastRenderedT = -1;
     let lastPct = -1;
 
@@ -265,9 +310,10 @@
       }
 
       const duration = Math.max(0.1, await resolveExportDuration(exportVideo));
-      const startSec = Math.max(0, Math.min(duration - 0.1, trimStart || 0));
-      const endSec = Math.max(startSec + 0.15, Math.min(duration, trimEnd || duration));
-      const clipSpan = Math.max(0.15, endSec - startSec);
+      const startSec = Math.max(0, Math.min(duration - 0.001, trimStart || 0));
+      const endSec = Math.min(duration, trimEnd || duration);
+      const clipSpan = endSec - startSec;
+      if (!(clipSpan > 0)) throw new Error('Selecciona un tramo de vídeo válido.');
 
       await seekVideo(exportVideo, startSec);
 
@@ -279,7 +325,7 @@
       const dim = computeExportDimensions(
         exportVideo.videoWidth || srcW,
         exportVideo.videoHeight || srcH,
-        format || '16:9',
+        format || 'orig',
         exportEngine.maxTextureSize,
         videoQuality || 'social',
         { rotateDeg, angle, zoom }
@@ -289,14 +335,12 @@
 
       const drawFrame = (tSec, force) => {
         if (!force) {
-          if (Math.abs(tSec - lastRenderedT) < 0.008) return;
-          if (performance.now() - lastRenderAt < (1000 / fps) * 0.85) return;
+          if (tSec <= lastRenderedT || tSec >= endSec) return;
         }
         lastRenderedT = tSec;
-        lastRenderAt = performance.now();
 
         exportEngine.render(exportVideo, Object.assign({}, renderState, {
-          format: format || '16:9',
+          format: format || 'orig',
           panX,
           panY,
           zoom,
@@ -400,10 +444,6 @@
       recorder.start(200);
       drawFrame(startSec, true);
 
-      let finished = false;
-      const expectedWallMs = ((clipSpan / (speed || 1.0)) * 1000) + 4500;
-      const deadlineAt = performance.now() + expectedWallMs;
-
       try {
         await exportVideo.play();
       } catch (_) {
@@ -417,20 +457,41 @@
         }
       }
 
-      await new Promise((resolve) => {
-        const stopExport = () => {
+      await new Promise((resolve, reject) => {
+        let finished = false;
+        const stopExport = (error) => {
           if (finished) return;
           finished = true;
           if (rafId !== null) cancelAnimationFrame(rafId);
+          if (frameId !== null) exportVideo.cancelVideoFrameCallback(frameId);
+          clearTimeout(timeout);
+          exportVideo.removeEventListener('ended', onEnded);
+          exportVideo.removeEventListener('timeupdate', onTime);
+          exportVideo.removeEventListener('error', onError);
           try { exportVideo.pause(); } catch (_) {}
+          if (error) { reject(error); return; }
           if (typeof onProgress === 'function') onProgress(100);
           resolve();
         };
 
-        const stepFrame = () => {
+        const onEnded = () => stopExport();
+        const onError = () => stopExport(new Error('Se interrumpió la lectura del vídeo.'));
+        const onTime = () => {
+          if (exportVideo.currentTime >= endSec || exportVideo.ended) stopExport();
+        };
+        const timeout = setTimeout(() => stopExport(new Error('La exportación se interrumpió. Mantén BlueDot visible y vuelve a intentar.')),
+          Math.max(12000, clipSpan / wantedRate * 1500 + 5000));
+        const schedule = () => {
+          if (typeof exportVideo.requestVideoFrameCallback === 'function') {
+            frameId = exportVideo.requestVideoFrameCallback(stepFrame);
+          } else {
+            rafId = requestAnimationFrame(stepFrame);
+          }
+        };
+        const stepFrame = (_, metadata) => {
           if (finished) return;
-          const nowT = exportVideo.currentTime || startSec;
-          drawFrame(nowT, false);
+          const nowT = metadata?.mediaTime ?? exportVideo.currentTime;
+          try { drawFrame(nowT, false); } catch (error) { stopExport(error); return; }
 
           const pct = Math.max(0, Math.min(100, ((nowT - startSec) / clipSpan) * 100));
           if (typeof onProgress === 'function' && (pct - lastPct >= 1 || pct >= 100)) {
@@ -438,15 +499,19 @@
             onProgress(pct);
           }
 
-          if (nowT >= endSec - 0.015 || exportVideo.ended || performance.now() > deadlineAt) {
+          if (nowT >= endSec || exportVideo.ended) {
             stopExport();
             return;
           }
-          rafId = requestAnimationFrame(stepFrame);
+          schedule();
         };
 
-        exportVideo.addEventListener('ended', stopExport, { once: true });
-        rafId = requestAnimationFrame(stepFrame);
+        exportVideo.addEventListener('ended', onEnded);
+        exportVideo.addEventListener('error', onError);
+        exportVideo.addEventListener('timeupdate', onTime);
+        stoppedPromise.catch(stopExport);
+        onTime();
+        if (!finished) schedule();
       });
 
       if (recorder.state !== 'inactive') {
@@ -454,35 +519,13 @@
       }
       await stoppedPromise;
 
-      const finalMime = recorder.mimeType || chosenMime.mimeType || 'video/webm';
-      const finalExt = finalMime.indexOf('mp4') !== -1 ? 'mp4' : 'webm';
+      const finalMime = (recorder.mimeType || chosenMime.mimeType || 'video/webm').split(';')[0];
       const blob = new Blob(chunks, { type: finalMime });
       if (!blob || blob.size === 0) {
         throw new Error('El archivo de vídeo resultante está vacío.');
       }
 
-      const presetMeta = (global.VIDEO_PRESETS || []).find((p) => p.id === (renderState && renderState.presetId));
-      const outName = buildVideoOutputFilename(
-        fileName,
-        presetMeta ? presetMeta.slug : 'Film',
-        format || '16:9',
-        speed || 1.0,
-        finalExt,
-        videoQuality || 'social',
-        rotateDeg
-      );
-      const file = new File([blob], outName, { type: finalMime, lastModified: Date.now() });
-
-      return {
-        file,
-        blob,
-        filename: outName,
-        mimeType: finalMime,
-        ext: finalExt,
-        width: dim.width,
-        height: dim.height,
-        fps
-      };
+      return makeResult(blob, finalMime, opts, dim);
     } finally {
       if (rafId !== null) cancelAnimationFrame(rafId);
       if (recorder && recorder.state !== 'inactive') {
@@ -525,6 +568,6 @@
     pickBestVideoMimeType,
     computeExportDimensions,
     buildVideoOutputFilename,
-    exportTrimmedVideo
+    exportTrimmedVideo: exportVideo
   };
 })(window);

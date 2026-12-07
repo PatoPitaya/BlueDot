@@ -369,6 +369,8 @@
 
     uniform sampler2D u_video;
     uniform sampler2D u_lut;
+    uniform sampler2D u_lut2;
+    uniform float u_blendStrength;
     uniform vec2 u_texSize;
     uniform vec2 u_uvCenter;
     uniform vec2 u_uvAxisX;
@@ -383,6 +385,7 @@
     uniform float u_manualContrast;
     uniform float u_manualShadow;
     uniform float u_manualHighlight;
+    uniform float u_manualBlacks;
     uniform float u_manualWarmth;
     uniform float u_manualTint;
     uniform float u_manualSaturation;
@@ -403,6 +406,9 @@
     uniform float u_fxHdr;
     uniform float u_editorialMode;
     uniform float u_fxDream;
+    uniform float u_fxGlow;
+    uniform float u_sharpStrength;
+    uniform float u_denoise;
 
     // Halation, Grain & Animated Dithering
     uniform float u_halation;
@@ -513,7 +519,7 @@
       vec3 c = clamp(pow(max(lin, vec3(0.0)), vec3(1.0 / 2.2)), 0.0, 1.0);
 
       float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(lum), c, u_manualContrast);
+      c += vec3((lum - 0.5) * (u_manualContrast - 1.0));
       float shadows = pow(1.0 - clamp(lum, 0.0, 1.0), 2.0);
       c += vec3(u_manualShadow * 0.22 * shadows);
       float highlights = smoothstep(0.58, 1.0, lum);
@@ -521,29 +527,34 @@
 
       c.r += u_manualWarmth * 0.065;
       c.b -= u_manualWarmth * 0.065;
-      c.r -= u_manualTint * 0.018;
-      c.g += u_manualTint * 0.045;
-      c.b -= u_manualTint * 0.018;
+      c.r += u_manualTint * 0.018;
+      c.g -= u_manualTint * 0.045;
+      c.b += u_manualTint * 0.018;
       float adjustedLum = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(adjustedLum), c, u_manualSaturation);
+      if (u_manualBlacks < 0.0) {
+        c *= 1.0 + u_manualBlacks * 2.4 * (1.0 - smoothstep(0.03, 0.55, adjustedLum));
+      } else {
+        c += (1.0 - c) * u_manualBlacks;
+      }
       return clamp(c, 0.0, 1.0);
     }
 
-    vec3 sampleLUTSlice(vec3 c, float sliceIdx) {
+    vec3 sampleLUTSlice(sampler2D lut, vec3 c, float sliceIdx) {
       float tx = mod(sliceIdx, 8.0);
       float ty = floor(sliceIdx / 8.0);
       vec2 base = vec2(tx * 64.0, ty * 64.0);
       vec2 px = base + vec2(0.5) + c.rg * 63.0;
-      return texture2D(u_lut, px / 512.0).rgb;
+      return texture2D(lut, px / 512.0).rgb;
     }
 
-    vec3 sampleLUT64(vec3 col) {
+    vec3 sampleLUT64(sampler2D lut, vec3 col) {
       vec3 c = clamp(col, 0.0, 1.0);
       float bScaled = c.b * 63.0;
       float b0 = floor(bScaled);
       float b1 = min(b0 + 1.0, 63.0);
       float f = bScaled - b0;
-      return mix(sampleLUTSlice(c, b0), sampleLUTSlice(c, b1), f);
+      return mix(sampleLUTSlice(lut, c, b0), sampleLUTSlice(lut, c, b1), f);
     }
 
     // Fast approximate display-space sample for neighbor blur taps (avoids 25x exp/pow CST calls per pixel)
@@ -722,15 +733,30 @@
       }
 
       // 1. Sony A7R III Input CST (HLG / S-Log2 -> display space)
+      float detail = 0.0;
+      if (u_denoise > 0.005 || u_sharpStrength > 0.005) {
+        vec2 px = 1.0 / u_texSize;
+        vec3 avg = (texture2D(u_video, frameUV + vec2(px.x, 0.0)).rgb +
+                    texture2D(u_video, frameUV - vec2(px.x, 0.0)).rgb +
+                    texture2D(u_video, frameUV + vec2(0.0, px.y)).rgb +
+                    texture2D(u_video, frameUV - vec2(0.0, px.y)).rgb) * 0.25;
+        vec3 delta = rawTex - avg;
+        float noiseMask = 1.0 - smoothstep(0.025, 0.11, length(delta));
+        rawTex = mix(rawTex, avg, u_denoise * noiseMask * 0.68);
+        detail = clamp(dot(delta, vec3(0.2126, 0.7152, 0.0722)), -0.07, 0.07);
+        detail *= (1.0 - u_denoise * noiseMask * 0.7);
+      }
       vec3 baseCol = applyCameraCST(rawTex, u_camProfile);
 
       // 2. IA Auto Balance
       baseCol = applyVideoAutoBalance(baseCol);
 
       // 3. 3D LUT 64^3 Grading
-      vec3 lutCol = sampleLUT64(baseCol);
-      vec3 graded = mix(baseCol, lutCol, clamp(u_intensity, 0.0, 1.0));
+      vec3 graded = baseCol;
+      if (u_intensity > 0.005) graded = mix(baseCol, sampleLUT64(u_lut, baseCol), u_intensity);
+      if (u_blendStrength > 0.005) graded = mix(graded, sampleLUT64(u_lut2, baseCol), u_blendStrength);
       graded = applyVideoManualTone(graded);
+      graded = clamp(graded + detail * u_sharpStrength, 0.0, 1.0);
 
       // 4. Spatial Masks (Subject Pop, Sky Drama, Orton, Radial Light) + HDR / Dream Glow
       graded = applySpatialMasks(graded, v_texCoord, frameUV);
@@ -738,8 +764,9 @@
       if (u_fxHdr > 0.005) {
         graded = applyVideoHdr(graded, frameUV, clamp(u_fxHdr, 0.0, 1.0));
       }
-      if (u_fxDream > 0.005) {
-        graded = applyVideoDreamGlow(graded, frameUV, clamp(u_fxDream, 0.0, 1.0));
+      if (u_fxDream > 0.005 || u_fxGlow > 0.005) {
+        float hi = smoothstep(0.35, 0.95, dot(graded, vec3(0.2126, 0.7152, 0.0722)));
+        graded = applyVideoDreamGlow(graded, frameUV, min(1.0, u_fxDream + 0.55 * hi * u_fxGlow));
       }
 
       // 5. Halation (CineStill 800T / Solar Halo)
@@ -877,6 +904,8 @@
       this.uniforms = {
         video:            gl.getUniformLocation(program, 'u_video'),
         lut:              gl.getUniformLocation(program, 'u_lut'),
+        lut2:             gl.getUniformLocation(program, 'u_lut2'),
+        blendStrength:    gl.getUniformLocation(program, 'u_blendStrength'),
         texSize:          gl.getUniformLocation(program, 'u_texSize'),
         uvCenter:         gl.getUniformLocation(program, 'u_uvCenter'),
         uvAxisX:          gl.getUniformLocation(program, 'u_uvAxisX'),
@@ -888,6 +917,7 @@
         manualContrast:   gl.getUniformLocation(program, 'u_manualContrast'),
         manualShadow:     gl.getUniformLocation(program, 'u_manualShadow'),
         manualHighlight:  gl.getUniformLocation(program, 'u_manualHighlight'),
+        manualBlacks:     gl.getUniformLocation(program, 'u_manualBlacks'),
         manualWarmth:     gl.getUniformLocation(program, 'u_manualWarmth'),
         manualTint:       gl.getUniformLocation(program, 'u_manualTint'),
         manualSaturation: gl.getUniformLocation(program, 'u_manualSaturation'),
@@ -903,6 +933,9 @@
         radialLight:      gl.getUniformLocation(program, 'u_radialLight'),
         fxHdr:            gl.getUniformLocation(program, 'u_fxHdr'),
         fxDream:          gl.getUniformLocation(program, 'u_fxDream'),
+        fxGlow:           gl.getUniformLocation(program, 'u_fxGlow'),
+        sharpStrength:    gl.getUniformLocation(program, 'u_sharpStrength'),
+        denoise:          gl.getUniformLocation(program, 'u_denoise'),
         editorialMode:    gl.getUniformLocation(program, 'u_editorialMode'),
         halation:         gl.getUniformLocation(program, 'u_halation'),
         halationTint:     gl.getUniformLocation(program, 'u_halationTint'),
@@ -912,6 +945,7 @@
 
       gl.uniform1i(this.uniforms.video, 0);
       gl.uniform1i(this.uniforms.lut, 1);
+      gl.uniform1i(this.uniforms.lut2, 2);
 
       this.videoTexture = this._createTexture();
       this.lutTextures = {};
@@ -1108,8 +1142,13 @@
 
       const preset = this.presetMap[options.presetId] || VIDEO_PRESETS[0];
       const lutTex = this._ensureLutTexture(preset.id);
+      const preset2 = this.presetMap[options.preset2Id];
+      const secondLut = preset2 ? this._ensureLutTexture(preset2.id) : lutTex;
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, lutTex);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, secondLut);
+      gl.uniform1f(this.uniforms.blendStrength, preset2 ? clamp(options.blendStrength || 0, 0, 1) : 0);
 
       gl.uniform2f(this.uniforms.texSize, vw, vh);
       gl.uniform2f(this.uniforms.uvCenter, crop.uvCenter[0], crop.uvCenter[1]);
@@ -1129,6 +1168,7 @@
       gl.uniform1f(this.uniforms.manualContrast, clamp(typeof options.contrast === 'number' ? options.contrast : 1.0, 0.6, 1.5));
       gl.uniform1f(this.uniforms.manualShadow, clamp(typeof options.shadowLift === 'number' ? options.shadowLift : 0.0, 0.0, 1.0));
       gl.uniform1f(this.uniforms.manualHighlight, clamp(typeof options.highlightRecover === 'number' ? options.highlightRecover : 0.0, 0.0, 1.0));
+      gl.uniform1f(this.uniforms.manualBlacks, clamp(options.toneBlack || 0, -0.3, 0.3));
       gl.uniform1f(this.uniforms.manualWarmth, clamp(typeof options.warmth === 'number' ? options.warmth : 0.0, -1.0, 1.0));
       gl.uniform1f(this.uniforms.manualTint, clamp(typeof options.tint === 'number' ? options.tint : 0.0, -1.0, 1.0));
       gl.uniform1f(this.uniforms.manualSaturation, clamp(typeof options.colorSat === 'number' ? options.colorSat : 1.0, 0.0, 1.8));
@@ -1157,11 +1197,14 @@
       gl.uniform1f(this.uniforms.fxHdr, clamp(typeof options.fxHdr === 'number' ? options.fxHdr : 0.0, 0.0, 1.0));
       gl.uniform1f(this.uniforms.editorialMode, options.editorialMode || 0);
       gl.uniform1f(this.uniforms.fxDream, clamp(typeof options.fxDream === 'number' ? options.fxDream : 0.0, 0.0, 1.0));
+      gl.uniform1f(this.uniforms.fxGlow, clamp(options.fxGlow || 0, 0, 1));
+      gl.uniform1f(this.uniforms.sharpStrength, clamp(options.sharpStrength || 0, 0, 1));
+      gl.uniform1f(this.uniforms.denoise, clamp(options.denoise || 0, 0, 1));
 
       gl.uniform1f(this.uniforms.halation, (preset.halation || 0.0) * intensity);
       const hTint = preset.halationTint || [1.0, 0.28, 0.05];
       gl.uniform3f(this.uniforms.halationTint, hTint[0], hTint[1], hTint[2]);
-      gl.uniform1f(this.uniforms.grain, (preset.grain || 0.0) * intensity);
+      gl.uniform1f(this.uniforms.grain, Math.min(0.14, (preset.grain || 0.0) * intensity + (options.fxGrain || 0) * 0.08));
       gl.uniform1f(this.uniforms.time, typeof options.time === 'number' ? options.time : (performance.now() * 0.001));
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);

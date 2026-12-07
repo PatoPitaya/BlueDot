@@ -955,7 +955,7 @@ textarea {
   gap: 12px;
 }
 
-#video-opt-drawer .ratio-group {
+#video-editor-screen .tool-drawer .ratio-group {
   flex-wrap: wrap;
   row-gap: 6px;
 }
@@ -1007,6 +1007,7 @@ textarea {
 }
 
 .bluedot-slider {
+  touch-action: pan-y;
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
@@ -3148,6 +3149,7 @@ body {
 
 #editor-screen .drawer-head { padding-bottom: 5px; border-bottom: 1px solid var(--ui-line); }
 #editor-screen .drawer-head-title { color: var(--ui-ink); letter-spacing: 0.01em; }
+#editor-screen .local-brush-btn { flex: 0 0 auto; margin-left: auto; }
 #editor-screen .drawer-close { color: var(--ui-muted); }
 #editor-screen .drawer-divider { color: #71847C; }
 #editor-screen .drawer-divider::after { background: var(--ui-line); }
@@ -3383,32 +3385,40 @@ body {
   color: #536D61;
 }
 
-#video-editor-screen:not(.is-manual-open) #video-quick-bar,
-#video-editor-screen:not(.is-manual-open) .film-strip-wrap {
-  display: none;
-}
-#video-editor-screen .film-strip-wrap { margin: 0 14px 8px; }
 #video-editor-screen .video-quick-bar {
   flex-wrap: nowrap;
-  justify-content: safe center;
+  justify-content: flex-start;
   gap: 7px;
-  padding: 6px 12px;
-  animation: tools-in 220ms ease-out both;
+  padding: 3px 0;
+  touch-action: pan-x;
 }
-#video-editor-screen.is-manual-open .stage-area {
+#video-editor-screen.is-preview-expanded .stage-area,
+#video-editor-screen.is-video-rail-hidden .stage-area {
   padding: 3px 6px 6px;
 }
-#video-editor-screen.is-manual-open .thumb-strip-wrap,
-#video-editor-screen.is-manual-open .video-trim-actions {
+#video-editor-screen.is-preview-expanded .thumb-strip-wrap,
+#video-editor-screen.is-preview-expanded #video-tool-rail,
+#video-editor-screen.is-preview-expanded .action-bar,
+#video-editor-screen.is-preview-expanded:not(.is-video-crop) #video-timeline-wrap,
+#video-editor-screen.is-video-rail-hidden #video-tool-rail,
+#video-editor-screen:not(.is-video-crop) .video-trim-actions {
   display: none;
 }
-#video-editor-screen.is-manual-open #video-opt-drawer {
-  max-height: 25dvh;
-  animation: drawer-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+#video-editor-screen .tool-drawer {
+  max-height: 29dvh;
+  overscroll-behavior-y: contain;
+  margin-bottom: max(8px, env(safe-area-inset-bottom));
 }
-#video-editor-screen.is-manual-open .film-strip-wrap {
-  animation: tools-in 220ms ease-out both;
+#video-editor-screen #video-panel-styles {
+  max-height: 34dvh;
 }
+#video-editor-screen #video-film-strip { touch-action: pan-x; }
+#video-editor-screen .quick-tool {
+  padding: 4px 2px;
+  height: 44px;
+  font-size: 10px;
+}
+#video-editor-screen .quick-tool::before { display: none; }
 #video-editor-screen .action-bar { padding-top: 5px; }
 
 @media (max-width: 380px) {

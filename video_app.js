@@ -17,10 +17,12 @@
   ];
 
   const FORMATS = [
+    { id: 'orig', label: 'Original', short: 'ORIG' },
     { id: '16:9', label: '16:9 Horizontal', short: '16:9' },
     { id: '9:16', label: '9:16 Vertical', short: '9:16' },
     { id: '4:5',  label: '4:5 Vertical', short: '4:5' },
-    { id: '5:4',  label: '5:4 Horizontal', short: '5:4' }
+    { id: '5:4',  label: '5:4 Horizontal', short: '5:4' },
+    { id: '1:1',  label: '1:1 Cuadrado', short: '1:1' }
   ];
 
   const SPEEDS = [
@@ -58,7 +60,6 @@
   const videoReframeHint   = document.getElementById('video-reframe-hint');
   const videoClipStripWrap = document.getElementById('video-clip-strip-wrap');
   const videoClipStrip     = document.getElementById('video-clip-strip');
-  const videoTimelineWrap  = document.getElementById('video-timeline-wrap');
   const videoTimeCurrent   = document.getElementById('video-time-current');
   const videoTrimDuration  = document.getElementById('video-trim-duration');
   const videoTimeTotal     = document.getElementById('video-time-total');
@@ -68,7 +69,11 @@
   const videoPlayhead      = document.getElementById('video-playhead');
   const trimStartHandle    = document.getElementById('trim-start-handle');
   const trimEndHandle      = document.getElementById('trim-end-handle');
-  const videoOptDrawer     = document.getElementById('video-opt-drawer');
+  const videoPanels = [...videoEditorScreen.querySelectorAll('[data-video-panel]')];
+  const videoTools = [...videoEditorScreen.querySelectorAll('[data-video-tool]')];
+  const videoCloudBtn = document.getElementById('vid-cloud-btn');
+  const videoAiResult = document.getElementById('vid-ai-result');
+  const blendSelect = document.getElementById('vid-blend-select');
   const vidAutoBtn         = document.getElementById('vid-auto-btn');
   const videoEditorialButtons = [
     [document.getElementById('vid-editorial-wildlife'), 1],
@@ -109,9 +114,11 @@
   let clips = [];
   let activeClipIdx = -1;
   let rafId = null;
+  const useVideoClock = typeof videoEl.requestVideoFrameCallback === 'function';
   let isPlaying = false;
   let isComparing = false;
-  let optDrawerOpen = false;
+  let activePanel = null;
+  let showTools = true;
   let activeDragMode = null; // null | 'start' | 'end' | 'seek'
   let hintShown = false;
   let stagePointerState = null;
@@ -217,7 +224,6 @@
 
   function createClipEntry(file) {
     const defPreset = presetById[DEFAULT_PRESET_ID] || PRESETS[0];
-    const sp = (defPreset && defPreset.defaultSpatial) || {};
     return {
       file,
       name: file.name || 'clip.mp4',
@@ -234,7 +240,13 @@
       zoom: 1.0,
       rotateDeg: 0,
       angle: 0.0,
-      intensity: 1.0,
+      intensity: 0.0,
+      preset2Id: '',
+      blendStrength: 0,
+      sharpStrength: 0,
+      denoise: 0,
+      fxGlow: 0,
+      fxGrain: 0,
       exposure: 0.0,
       contrast: 1.0,
       shadowLift: 0.0,
@@ -247,11 +259,11 @@
       cloudAiIdeas: [],
       cloudAiIdeaIndex: -1,
       cloudAiLoading: false,
-      subjectPop: sp.subjectPop || 0.0,
-      skyDrama: sp.skyDrama || 0.0,
-      foregroundAnchor: sp.foregroundAnchor || 0.0,
-      ortonGlow: sp.ortonGlow || 0.0,
-      radialLight: sp.radialLight || 0.0,
+      subjectPop: 0.0,
+      skyDrama: 0.0,
+      foregroundAnchor: 0.0,
+      ortonGlow: 0.0,
+      radialLight: 0.0,
       ibisEnabled: false,
       fxHdr: 0.0,
       fxDream: 0.0,
@@ -320,6 +332,7 @@
   }
 
   function updateVideoPresetThumbnails() {
+    if (activePanel !== 'styles') return;
     const clip = clips[activeClipIdx];
     const eng = ensureVideoEngine();
     if (!clip || !eng || videoEl.readyState < 2) return;
@@ -374,45 +387,19 @@
     });
   }
 
+  function videoRenderState(clip) {
+    return {
+      ...clip,
+      camProfile: (PROFILES[clip.profileIdx] || PROFILES[0]).id,
+      format: (FORMATS[clip.formatIdx] || FORMATS[0]).id
+    };
+  }
+
   function renderCurrentVideoFrame() {
     const clip = clips[activeClipIdx];
     const eng = ensureVideoEngine();
     if (!clip || !eng || videoEl.readyState < 2) return;
-
-    const prof = PROFILES[clip.profileIdx] || PROFILES[0];
-    const fmt = FORMATS[clip.formatIdx] || FORMATS[0];
-
-    eng.render(videoEl, {
-      presetId: clip.presetId,
-      camProfile: prof.id,
-      format: fmt.id,
-      panX: clip.panX,
-      panY: clip.panY,
-      zoom: clip.zoom,
-      rotateDeg: clip.rotateDeg,
-      angle: clip.angle,
-      ibisEnabled: clip.ibisEnabled,
-      intensity: clip.intensity,
-      exposure: clip.exposure,
-      contrast: clip.contrast,
-      shadowLift: clip.shadowLift,
-      highlightRecover: clip.highlightRecover,
-      warmth: clip.warmth,
-      tint: clip.tint,
-      colorSat: clip.colorSat,
-      compareOriginal: isComparing,
-      aiAutoEnabled: clip.aiAutoEnabled,
-      aiProfile: clip.aiProfile,
-      subjectPop: clip.subjectPop,
-      skyDrama: clip.skyDrama,
-      foregroundAnchor: clip.foregroundAnchor,
-      ortonGlow: clip.ortonGlow,
-      radialLight: clip.radialLight,
-      fxHdr: clip.fxHdr,
-      fxDream: clip.fxDream,
-      editorialMode: clip.editorialMode,
-      time: isPlaying ? performance.now() * 0.001 : (videoEl.currentTime || 0.25)
-    });
+    eng.render(videoEl, { ...videoRenderState(clip), compareOriginal: isComparing, time: videoEl.currentTime });
   }
 
   function updateTimelineUI() {
@@ -457,8 +444,8 @@
     videoProfileBtn.textContent = prof.label;
     videoProfileBtn.classList.toggle('is-active', prof.id !== 'auto');
 
-    videoFormatBtn.textContent = fmt.label;
-    videoFormatBtn.classList.toggle('is-active', fmt.id !== '16:9');
+    videoFormatBtn.value = fmt.id;
+    videoFormatBtn.classList.toggle('is-active', fmt.id !== 'orig');
 
     videoSpeedBtn.textContent = spd.label;
     videoSpeedBtn.classList.toggle('is-active', spd.val < 0.99);
@@ -471,15 +458,13 @@
     if (rot) statusParts.push(`G${rot}`);
     if (clip.ibisEnabled) statusParts.push('IBIS');
     if (clip.aiAutoEnabled) statusParts.push('IA');
-    if (clip.videoQuality === 'master') statusParts.push('4K60');
+    if (clip.videoQuality === 'master') statusParts.push('4K');
     videoStatusBadge.textContent = statusParts.join(' · ');
 
-    videoOptDrawer.classList.toggle('is-hidden', !optDrawerOpen);
-    if (videoManualModeBtn) {
-      videoManualModeBtn.setAttribute('aria-expanded', String(optDrawerOpen));
-      videoEditorScreen.classList.toggle('is-manual-open', optDrawerOpen);
-      videoManualModeBtn.classList.toggle('is-active', optDrawerOpen);
-    }
+    blendSelect.value = clip.preset2Id || '';
+    videoCloudBtn.disabled = !!clip.cloudAiLoading;
+    videoAiResult.textContent = clip.aiMessage || '';
+    videoAiResult.classList.toggle('is-hidden', !clip.aiMessage);
 
     vidAutoBtn.classList.toggle('is-active', !!clip.aiAutoEnabled);
     videoEditorialButtons.forEach(([button, mode]) => {
@@ -491,7 +476,7 @@
     vidIbisBtn.classList.toggle('is-active', !!clip.ibisEnabled);
     vidHdrBtn.classList.toggle('is-active', (clip.fxHdr || 0) > 0.05);
     vidDreamBtn.classList.toggle('is-active', (clip.fxDream || 0) > 0.05);
-    vidQualityBtn.textContent = clip.videoQuality === 'master' ? 'Calidad: Master 4K 60fps' : 'Calidad: Redes 1080p';
+    vidQualityBtn.textContent = clip.videoQuality === 'master' ? 'Calidad: Master 4K' : 'Calidad: Redes HD';
     vidQualityBtn.classList.toggle('is-active', clip.videoQuality === 'master');
 
     const pct = Math.round((clip.intensity || 0) * 100);
@@ -513,6 +498,11 @@
       slider.value = String(Math.round(toneValue * scale));
       value.textContent = format(toneValue);
     });
+    for (const [slider, readout, key] of VIDEO_EXTRA_CONTROLS) {
+      const percent = Math.round((clip[key] || 0) * 100);
+      slider.value = String(percent);
+      readout.textContent = percent + '%';
+    }
 
     const angle = Math.round(clip.angle || 0);
     vidAngleSlider.value = String(angle);
@@ -532,6 +522,9 @@
 
   function startRenderLoop() {
     if (rafId !== null) return;
+    const schedule = () => {
+      rafId = useVideoClock ? videoEl.requestVideoFrameCallback(tick) : requestAnimationFrame(tick);
+    };
     const tick = () => {
       const clip = clips[activeClipIdx];
       if (!clip || videoEditorScreen.classList.contains('is-hidden')) {
@@ -544,17 +537,18 @@
         }
         renderCurrentVideoFrame();
         updateTimelineUI();
-        rafId = requestAnimationFrame(tick);
+        schedule();
       } else {
         stopRenderLoop();
       }
     };
-    rafId = requestAnimationFrame(tick);
+    schedule();
   }
 
   function stopRenderLoop() {
     if (rafId !== null) {
-      cancelAnimationFrame(rafId);
+      if (useVideoClock) videoEl.cancelVideoFrameCallback(rafId);
+      else cancelAnimationFrame(rafId);
       rafId = null;
     }
   }
@@ -591,12 +585,19 @@
     setPlaying(!isPlaying);
   }
 
+  videoEl.addEventListener('ended', () => {
+    if (!isPlaying) return;
+    setPlaying(false);
+    setPlaying(true);
+  });
+
   function selectVideoPreset(presetId) {
     const clip = clips[activeClipIdx];
     if (!clip) return;
     const p = presetById[presetId];
     if (!p) return;
     clip.presetId = p.id;
+    if (clip.intensity <= 0) clip.intensity = 1;
     const sp = p.defaultSpatial || {};
     clip.subjectPop = sp.subjectPop || 0.0;
     clip.skyDrama = sp.skyDrama || 0.0;
@@ -684,7 +685,8 @@
 
     revokeAllClips();
     clips = arr.map(createClipEntry);
-    optDrawerOpen = true;
+    showTools = true;
+    setVideoPanel(null);
     welcomeScreen.classList.add('is-hidden');
     videoEditorScreen.classList.remove('is-hidden');
     shared().protectEditorFromBack();
@@ -803,7 +805,7 @@
         clip.ibisEnabled
       );
     }
-    return { canPanX: fmt.id !== '16:9', canPanY: false, maxPanX: 0, maxPanY: 0 };
+    return { canPanX: fmt.id !== 'orig', canPanY: false, maxPanX: 0, maxPanY: 0 };
   }
 
   videoPreviewWrap.addEventListener('pointerdown', (e) => {
@@ -915,18 +917,16 @@
     shared().showToast(`Perfil cámara: ${PROFILES[clip.profileIdx].label}`);
   });
 
-  videoFormatBtn.addEventListener('click', () => {
+  videoFormatBtn.addEventListener('change', () => {
     const clip = clips[activeClipIdx];
     if (!clip) return;
-    clip.formatIdx = (clip.formatIdx + 1) % FORMATS.length;
+    clip.formatIdx = Math.max(0, FORMATS.findIndex(format => format.id === videoFormatBtn.value));
     const fmt = FORMATS[clip.formatIdx];
-    if (fmt.id === '16:9') {
-      clip.panX = 0.0;
-      clip.panY = 0.0;
-    }
+    clip.panX = 0;
+    clip.panY = 0;
     updateVideoControlsUI();
     renderCurrentVideoFrame();
-    if (fmt.id !== '16:9') {
+    if (fmt.id !== 'orig') {
       shared().showToast(`${fmt.label}: arrastra sobre el vídeo para reencuadrar`);
     }
   });
@@ -992,9 +992,46 @@
     shared().showToast(spd.val < 0.99 ? `Cámara lenta ${spd.label} (audio silenciado)` : 'Velocidad normal 1.0× (con audio)');
   });
 
-  if (videoManualModeBtn) videoManualModeBtn.addEventListener('click', () => {
-    optDrawerOpen = !optDrawerOpen;
+  function setVideoPanel(panel) {
+    activePanel = panel;
+    const expanded = !!panel;
+    videoEditorScreen.classList.toggle('is-preview-expanded', expanded);
+    videoEditorScreen.classList.toggle('is-video-crop', panel === 'crop');
+    videoEditorScreen.classList.toggle('is-video-rail-hidden', !showTools);
+    for (const section of videoPanels) section.classList.toggle('is-hidden', section.dataset.videoPanel !== panel);
+    for (const tool of videoTools) tool.setAttribute('aria-expanded', String(tool.dataset.videoTool === panel));
+    videoManualModeBtn.setAttribute('aria-expanded', String(showTools && !expanded));
+    videoManualModeBtn.classList.toggle('is-active', showTools && !expanded);
+    videoAiModeBtn.setAttribute('aria-expanded', String(panel === 'ai'));
+    if (panel === 'styles') updateVideoPresetThumbnails();
+  }
+
+  for (const tool of videoTools) tool.addEventListener('click', () => setVideoPanel(tool.dataset.videoTool));
+  videoEditorScreen.querySelectorAll('[data-video-close]').forEach(button => button.addEventListener('click', () => setVideoPanel(null)));
+  videoManualModeBtn.addEventListener('click', () => {
+    showTools = activePanel ? true : !showTools;
+    setVideoPanel(null);
+  });
+  videoAiModeBtn.setAttribute('aria-controls', 'video-panel-ai');
+  videoAiModeBtn.addEventListener('click', () => setVideoPanel(activePanel === 'ai' ? null : 'ai'));
+
+  for (const { id, label } of FORMATS) videoFormatBtn.add(new Option(label, id));
+  blendSelect.add(new Option('Ninguno', ''));
+  for (const preset of PRESETS) blendSelect.add(new Option(preset.name, preset.id));
+  blendSelect.addEventListener('change', () => {
+    const clip = clips[activeClipIdx];
+    if (!clip) return;
+    clip.preset2Id = blendSelect.value;
+    if (clip.preset2Id && clip.blendStrength === 0) clip.blendStrength = 0.35;
     updateVideoControlsUI();
+    renderCurrentVideoFrame();
+  });
+  document.getElementById('vid-style-none').addEventListener('click', () => {
+    const clip = clips[activeClipIdx];
+    if (!clip) return;
+    clip.intensity = clip.subjectPop = clip.skyDrama = clip.foregroundAnchor = clip.ortonGlow = clip.radialLight = 0;
+    updateVideoControlsUI();
+    renderCurrentVideoFrame();
   });
 
   function boundedIdeaValue(idea, key, fallback) {
@@ -1033,8 +1070,6 @@
     const clip = clips[activeClipIdx];
     if (!clip || clip.cloudAiLoading) return;
     ensureLocalVideoAI(clip);
-    optDrawerOpen = false;
-
     if (clip.cloudAiIdeas.length) {
       const next = (clip.cloudAiIdeaIndex + 1) % clip.cloudAiIdeas.length;
       applyVideoCloudIdea(clip, clip.cloudAiIdeas[next], next);
@@ -1054,22 +1089,24 @@
     }
 
     clip.cloudAiLoading = true;
-    if (videoAiModeBtn) videoAiModeBtn.disabled = true;
+    videoCloudBtn.disabled = true;
     shared().showToast('Analizando cuatro momentos del vídeo…', 2600);
     try {
       const result = await window.BlueDotCloudAI.analyzeVideo(clip.file);
       clip.cloudAiIdeas = Array.isArray(result.ideas) ? result.ideas : [];
       if (!clip.cloudAiIdeas.length) throw new Error('La IA no devolvió ideas para este vídeo.');
+      clip.aiMessage = result.summary || '';
       applyVideoCloudIdea(clip, clip.cloudAiIdeas[0], 0);
     } catch (error) {
-      shared().showToast(`${error.message || 'IA online no disponible.'} Se mantiene la edición local.`, 4200);
+      clip.aiMessage = `${error.message || 'IA online no disponible.'} Se mantiene la edición local.`;
+      if (clips[activeClipIdx] === clip) shared().showToast(clip.aiMessage, 4200);
     } finally {
       clip.cloudAiLoading = false;
-      if (videoAiModeBtn) videoAiModeBtn.disabled = false;
+      updateVideoControlsUI();
     }
   }
 
-  if (videoAiModeBtn) videoAiModeBtn.addEventListener('click', runVideoAIAssist);
+  videoCloudBtn.addEventListener('click', runVideoAIAssist);
 
   videoEditorialButtons.forEach(([button, mode]) => {
     button.addEventListener('click', () => {
@@ -1143,8 +1180,8 @@
     updateVideoControlsUI();
     shared().showToast(
       clip.videoQuality === 'master'
-        ? 'Master 4K: hasta 4K · 60fps · alta calidad'
-        : 'Redes 1080p: ideal para Reels y Feed IG'
+        ? 'Master 4K: resolución de hasta 4K'
+        : 'Redes HD: hasta 1920 píxeles en el lado largo'
     );
   });
 
@@ -1156,6 +1193,10 @@
     renderCurrentVideoFrame();
   });
 
+  const VIDEO_EXTRA_CONTROLS = [['blend', 'blendStrength'], ['sharp', 'sharpStrength'],
+    ['denoise', 'denoise'], ['glow', 'fxGlow'], ['grain', 'fxGrain'], ['blacks', 'toneBlack']]
+    .map(([id, key]) => [document.getElementById(`vid-${id}-slider`), document.getElementById(`vid-${id}-val`), key]);
+
   const VIDEO_TONE_CONTROLS = [
     [vidExposureSlider, vidExposureVal, 'exposure', 100, (v) => `${v.toFixed(1)} EV`],
     [vidContrastSlider, vidContrastVal, 'contrast', 100, (v) => `${Math.round(v * 100)}%`],
@@ -1163,7 +1204,9 @@
     [vidHighlightSlider, vidHighlightVal, 'highlightRecover', 100, (v) => `${Math.round(v * 100)}%`],
     [vidWarmthSlider, vidWarmthVal, 'warmth', 100, (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`],
     [vidTintSlider, vidTintVal, 'tint', 100, (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`],
-    [vidSaturationSlider, vidSaturationVal, 'colorSat', 100, (v) => `${Math.round(v * 100)}%`]
+    [vidSaturationSlider, vidSaturationVal, 'colorSat', 100, (v) => `${Math.round(v * 100)}%`],
+    ...VIDEO_EXTRA_CONTROLS.map(([slider, readout, key]) =>
+      [slider, readout, key, 100, (value) => Math.round(value * 100) + '%'])
   ];
   VIDEO_TONE_CONTROLS.forEach(([slider, value, key, scale, format]) => {
     if (!slider) return;
@@ -1209,19 +1252,12 @@
   videoExportBtn.addEventListener('click', async () => {
     const clip = clips[activeClipIdx];
     if (!clip || !window.BlueDotVideoExporter) return;
-    if (typeof HTMLCanvasElement.prototype.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
-      shared().showToast('Tu navegador no soporta exportación de vídeo en local (usa Chrome/Safari iOS 16+)', 4200);
-      return;
-    }
-
     setPlaying(false);
-    const prof = PROFILES[clip.profileIdx] || PROFILES[0];
     const fmt = FORMATS[clip.formatIdx] || FORMATS[0];
     const spd = SPEEDS[clip.speedIdx] || SPEEDS[0];
 
     videoExportBtn.disabled = true;
-    shared().setBusy(true, 'Exportando vídeo GPU 0%…', true);
-    shared().showToast('Exportación en tiempo real: mantén BlueDot abierto y la pantalla activa', 3800);
+    shared().setBusy(true, 'Exportando vídeo…', true);
 
     // Evita que la pantalla se apague y detenga la captura de frames.
     // No se espera la petición: en algunos navegadores puede tardar y bloquearía
@@ -1242,6 +1278,7 @@
 
     try {
       const result = await window.BlueDotVideoExporter.exportTrimmedVideo({
+        sourceFile: clip.file,
         videoUrl: clip.url,
         fileName: clip.name,
         srcW: clip.width,
@@ -1258,47 +1295,21 @@
           panX: clip.panX || 0,
           panY: clip.panY || 0
         },
-        renderState: {
-          presetId: clip.presetId,
-          camProfile: prof.id,
-          panX: clip.panX,
-          panY: clip.panY,
-          zoom: clip.zoom,
-          rotateDeg: clip.rotateDeg,
-          angle: clip.angle,
-          ibisEnabled: clip.ibisEnabled,
-          intensity: clip.intensity,
-          exposure: clip.exposure,
-          contrast: clip.contrast,
-          shadowLift: clip.shadowLift,
-          highlightRecover: clip.highlightRecover,
-          warmth: clip.warmth,
-          tint: clip.tint,
-          colorSat: clip.colorSat,
-          aiAutoEnabled: clip.aiAutoEnabled,
-          aiProfile: clip.aiProfile,
-          subjectPop: clip.subjectPop,
-          skyDrama: clip.skyDrama,
-          foregroundAnchor: clip.foregroundAnchor,
-          ortonGlow: clip.ortonGlow,
-          radialLight: clip.radialLight,
-          fxHdr: clip.fxHdr,
-          fxDream: clip.fxDream,
-          editorialMode: clip.editorialMode
-        },
+        renderState: videoRenderState(clip),
+        onFallback: () => shared().showToast('Exportación compatible en tiempo real. Mantén BlueDot visible.', 3800),
         onProgress: (pct) => {
           const rounded = Math.round(pct);
           const statusEl = document.getElementById('export-status');
-          if (statusEl) statusEl.textContent = `Renderizando clip GPU ${rounded}%…`;
+          if (statusEl) statusEl.textContent = `Exportando vídeo… ${rounded}%`;
           shared().setExportProgress(pct);
         }
       });
 
       const mb = (result.blob.size / (1024 * 1024)).toFixed(1);
-      result.file._telemetry = `${result.width}×${result.height} · ${result.fps}fps · ${mb} MB`;
+      result.file._telemetry = `${result.width}×${result.height} · ${mb} MB`;
 
       shared().setBusy(false);
-      await shared().shareOrDownloadFiles([result.file], false, { isVideo: true });
+      shared().showReadySheet([result.file], { isVideo: true });
     } catch (err) {
       shared().setBusy(false);
       shared().showToast((err && err.message) || 'No se pudo exportar el vídeo');

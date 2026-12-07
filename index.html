@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=86">
 </head>
 <body>
   <input id="file-input" type="file" accept="image/jpeg,image/png,image/x-sony-arw,image/x-adobe-dng,.arw,.ARW,.dng,.DNG,.cr2,.CR2,.cr3,.CR3,.nef,.NEF,.raf,.RAF,.orf,.ORF,.rw2,.RW2" multiple hidden>
@@ -433,7 +433,7 @@
       <div class="drawer-sliders drawer-sliders--compact">
         <label class="slider-item">
           <span class="slider-meta"><span>Negros</span><span id="tone-black-val" class="slider-val">0.00</span></span>
-          <input id="tone-black-slider" class="bluedot-slider" type="range" min="0" max="30" step="1" value="0">
+          <input id="tone-black-slider" class="bluedot-slider" type="range" min="-30" max="30" step="1" value="0">
         </label>
         <label class="slider-item">
           <span class="slider-meta"><span>Blancos</span><span id="tone-white-val" class="slider-val">1.00</span></span>
@@ -446,6 +446,15 @@
           <input id="tone-gamma-slider" class="bluedot-slider" type="range" min="50" max="180" step="1" value="100">
         </label>
       </div>
+      <div class="drawer-divider">Ojos</div>
+      <div class="drawer-row drawer-row--tools">
+        <button id="eye-pick-btn" class="pill-btn ratio-btn" type="button" aria-pressed="false">Marcar ojos</button>
+        <button id="eye-auto-btn" class="pill-btn ratio-btn" type="button">Detectar ojos</button>
+      </div>
+      <label class="slider-item">
+        <span class="slider-meta"><span>Detalle en ojos</span><span id="eye-strength-val" class="slider-val">0%</span></span>
+        <input id="eye-strength-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
+      </label>
     </section>
 
     <!-- Panel colapsable de Estilo principal y su fuerza -->
@@ -669,17 +678,9 @@
 
       <div class="top-actions">
         <button id="video-ai-mode-btn" class="pill-btn video-mode-btn video-mode-btn--ai" type="button">IA rápida</button>
-        <button id="video-manual-mode-btn" class="pill-btn video-mode-btn" type="button" aria-controls="video-opt-drawer" aria-expanded="false">Manual</button>
+        <button id="video-manual-mode-btn" class="pill-btn video-mode-btn" type="button" aria-controls="video-tool-rail" aria-expanded="true">Manual</button>
       </div>
     </header>
-
-    <!-- 3 selectores rápidos: Perfil Cámara · Formato · Velocidad -->
-    <section id="video-quick-bar" class="video-quick-bar" aria-label="Ajustes rápidos de vídeo">
-      <button id="video-profile-btn" class="pill-btn ratio-btn" type="button">Auto / PP Off</button>
-      <button id="video-format-btn" class="pill-btn ratio-btn" type="button">16:9 Horizontal</button>
-      <button id="video-speed-btn" class="pill-btn ratio-btn" type="button">1.0×</button>
-      <button id="video-rotate-btn" class="pill-btn ratio-btn" type="button" aria-label="Girar vídeo 90 grados">Giro 0°</button>
-    </section>
 
     <!-- Visor WebGL de vídeo -->
     <section class="stage-area">
@@ -737,25 +738,31 @@
       </div>
     </section>
 
-    <!-- Panel colapsable discreto IA & Óptica -->
-    <section id="video-opt-drawer" class="tool-drawer is-hidden" aria-label="IA y Óptica para vídeo">
-      <div class="drawer-row drawer-row--tools">
-        <div class="ratio-group">
-          <button id="vid-auto-btn" class="pill-btn pill-btn--accent" type="button">✦ IA Auto Balance</button>
-          <button id="vid-pop-btn" class="pill-btn ratio-btn" type="button">Relieve 3D Sujeto</button>
-          <button id="vid-orton-btn" class="pill-btn ratio-btn" type="button">Resplandor Orton</button>
-          <button id="vid-hdr-btn" class="pill-btn ratio-btn" type="button">HDR</button>
-          <button id="vid-dream-btn" class="pill-btn ratio-btn" type="button">Dream / Glow</button>
-          <button id="vid-ibis-btn" class="pill-btn ratio-btn" type="button">Estabilizador IBIS 6%</button>
-          <button id="vid-reset-transform-btn" class="pill-btn ratio-btn" type="button">Reset giro/recorte</button>
-          <button id="vid-quality-btn" class="pill-btn ratio-btn" type="button">Calidad: Redes 1080p</button>
-        </div>
-      </div>
+    <section id="video-panel-styles" class="tool-drawer is-hidden" data-video-panel="styles" aria-label="Estilos">
+      <div class="drawer-head"><span class="drawer-head-title">Estilos</span><button class="drawer-close" data-video-close type="button" aria-label="Cerrar panel">✕</button></div>
+      <div id="video-film-strip" class="film-strip"></div>
       <div class="drawer-sliders drawer-sliders--video">
         <label class="slider-item">
           <span class="slider-meta"><span>Intensidad</span><span id="vid-intensity-val" class="slider-val">100%</span></span>
           <input id="vid-intensity-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="100">
         </label>
+      </div>
+      <div class="drawer-row drawer-row--tools"><div class="ratio-group">
+        <button id="vid-style-none" class="pill-btn ratio-btn" type="button">Ninguno</button>
+        <button id="video-profile-btn" class="pill-btn ratio-btn" type="button">Auto / PP Off</button>
+        <button id="vid-quality-btn" class="pill-btn ratio-btn" type="button">Calidad: Redes HD</button>
+      </div></div>
+    </section>
+
+    <section id="video-panel-crop" class="tool-drawer is-hidden" data-video-panel="crop" aria-label="Encuadre">
+      <div class="drawer-head"><span class="drawer-head-title">Encuadre</span><button class="drawer-close" data-video-close type="button" aria-label="Cerrar panel">✕</button></div>
+      <div id="video-quick-bar" class="video-quick-bar" aria-label="Ajustes rápidos de vídeo">
+        <label class="slider-meta" for="video-format-btn">Formato</label>
+        <select id="video-format-btn" class="pill-btn ratio-btn"></select>
+        <button id="video-speed-btn" class="pill-btn ratio-btn" type="button">1.0×</button>
+        <button id="video-rotate-btn" class="pill-btn ratio-btn" type="button" aria-label="Girar vídeo 90 grados">Giro 0°</button>
+      </div>
+      <div class="drawer-sliders drawer-sliders--video">
         <label class="slider-item">
           <span class="slider-meta"><span>Enderezar</span><span id="vid-angle-val" class="slider-val">0°</span></span>
           <input id="vid-angle-slider" class="bluedot-slider" type="range" min="-15" max="15" step="1" value="0">
@@ -765,14 +772,19 @@
           <input id="vid-zoom-slider" class="bluedot-slider" type="range" min="100" max="300" step="5" value="100">
         </label>
       </div>
-      <div class="drawer-divider">Acabados artísticos</div>
-      <div class="drawer-row drawer-row--tools">
-        <div class="ratio-group">
-          <button id="vid-editorial-wildlife" class="pill-btn ratio-btn" type="button" aria-pressed="false">Fauna editorial</button>
-          <button id="vid-editorial-sunset" class="pill-btn ratio-btn" type="button" aria-pressed="false">Atardecer de película</button>
-        </div>
-      </div>
-      <div class="drawer-divider">Ajustes de color</div>
+      <div class="drawer-row drawer-row--tools"><div class="ratio-group">
+        <button id="vid-reset-transform-btn" class="pill-btn ratio-btn" type="button">Reset giro/recorte</button>
+      </div></div>
+    </section>
+
+    <section id="video-panel-ai" class="tool-drawer is-hidden" data-video-panel="ai" aria-label="Edición IA">
+      <div class="drawer-head"><span class="drawer-head-title">Edición IA</span><button class="drawer-close" data-video-close type="button" aria-label="Cerrar panel">✕</button></div>
+      <div class="drawer-row drawer-row--tools"><div class="ratio-group">
+        <button id="vid-cloud-btn" class="pill-btn ratio-btn" type="button">Sugerir con IA</button>
+        <button id="vid-auto-btn" class="pill-btn pill-btn--accent" type="button">✦ IA Auto Balance</button>
+        <button id="vid-pop-btn" class="pill-btn ratio-btn" type="button">Relieve 3D Sujeto</button>
+      </div></div>
+      <small id="vid-ai-result" class="drawer-hint is-hidden" role="status"></small>
       <div class="drawer-sliders drawer-sliders--video drawer-sliders--video-tone drawer-sliders--compact">
         <label class="slider-item">
           <span class="slider-meta"><span>Exposición</span><span id="vid-exposure-val" class="slider-val">0.0 EV</span></span>
@@ -802,12 +814,66 @@
           <span class="slider-meta"><span>Saturación</span><span id="vid-saturation-val" class="slider-val">100%</span></span>
           <input id="vid-saturation-slider" class="bluedot-slider" type="range" min="0" max="180" step="1" value="100">
         </label>
+        <label class="slider-item">
+          <span class="slider-meta"><span>Negros</span><span id="vid-blacks-val" class="slider-val">0%</span></span>
+          <input id="vid-blacks-slider" class="bluedot-slider" type="range" min="-30" max="30" step="1" value="0">
+        </label>
       </div>
     </section>
 
-    <!-- Tira horizontal de 12 estilos cinematográficos en vivo -->
-    <section class="film-strip-wrap" aria-label="Estilos cinematográficos">
-      <div id="video-film-strip" class="film-strip"></div>
+    <section id="video-panel-fx" class="tool-drawer is-hidden" data-video-panel="fx" aria-label="Efectos">
+      <div class="drawer-head"><span class="drawer-head-title">Efectos</span><button class="drawer-close" data-video-close type="button" aria-label="Cerrar panel">✕</button></div>
+      <div class="drawer-row drawer-row--tools"><div class="ratio-group">
+        <button id="vid-orton-btn" class="pill-btn ratio-btn" type="button">Resplandor Orton</button>
+        <button id="vid-hdr-btn" class="pill-btn ratio-btn" type="button">HDR</button>
+        <button id="vid-dream-btn" class="pill-btn ratio-btn" type="button">Dream / Glow</button>
+        <button id="vid-editorial-wildlife" class="pill-btn ratio-btn" type="button" aria-pressed="false">Fauna editorial</button>
+        <button id="vid-editorial-sunset" class="pill-btn ratio-btn" type="button" aria-pressed="false">Atardecer de película</button>
+      </div></div>
+      <label class="slider-item">
+        <span class="slider-meta"><span>Glow</span><span id="vid-glow-val" class="slider-val">0%</span></span>
+        <input id="vid-glow-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
+      </label>
+      <label class="slider-item">
+        <span class="slider-meta"><span>Grano</span><span id="vid-grain-val" class="slider-val">0%</span></span>
+        <input id="vid-grain-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
+      </label>
+    </section>
+
+    <section id="video-panel-blend" class="tool-drawer is-hidden" data-video-panel="blend" aria-label="Mezcla">
+      <div class="drawer-head"><span class="drawer-head-title">Mezcla</span><button class="drawer-close" data-video-close type="button" aria-label="Cerrar panel">✕</button></div>
+      <label class="slider-meta" for="vid-blend-select">Segundo estilo</label>
+      <select id="vid-blend-select" class="pill-btn ratio-btn"></select>
+      <label class="slider-item">
+        <span class="slider-meta"><span>Intensidad de mezcla</span><span id="vid-blend-val" class="slider-val">0%</span></span>
+        <input id="vid-blend-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
+      </label>
+    </section>
+
+    <section id="video-panel-sharp" class="tool-drawer is-hidden" data-video-panel="sharp" aria-label="Nitidez">
+      <div class="drawer-head"><span class="drawer-head-title">Nitidez</span><button class="drawer-close" data-video-close type="button" aria-label="Cerrar panel">✕</button></div>
+      <label class="slider-item">
+        <span class="slider-meta"><span>Nitidez</span><span id="vid-sharp-val" class="slider-val">0%</span></span>
+        <input id="vid-sharp-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
+      </label>
+      <label class="slider-item">
+        <span class="slider-meta"><span>Reducción de ruido</span><span id="vid-denoise-val" class="slider-val">0%</span></span>
+        <input id="vid-denoise-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="0">
+      </label>
+      <div class="drawer-row drawer-row--tools"><div class="ratio-group">
+        <button id="vid-ibis-btn" class="pill-btn ratio-btn" type="button">Estabilizador IBIS 6%</button>
+      </div></div>
+    </section>
+
+    <section id="video-tool-rail" class="tool-rail" aria-label="Herramientas de edición">
+      <div class="quick-controls">
+        <button class="pill-btn quick-tool" data-video-tool="styles" aria-controls="video-panel-styles" aria-expanded="false" type="button">Estilos</button>
+        <button class="pill-btn quick-tool" data-video-tool="crop" aria-controls="video-panel-crop" aria-expanded="false" type="button">Encuadre</button>
+        <button class="pill-btn quick-tool" data-video-tool="ai" aria-controls="video-panel-ai" aria-expanded="false" type="button">IA</button>
+        <button class="pill-btn quick-tool" data-video-tool="fx" aria-controls="video-panel-fx" aria-expanded="false" type="button">Efectos</button>
+        <button class="pill-btn quick-tool" data-video-tool="blend" aria-controls="video-panel-blend" aria-expanded="false" type="button">Mezcla</button>
+        <button class="pill-btn quick-tool" data-video-tool="sharp" aria-controls="video-panel-sharp" aria-expanded="false" type="button">Nitidez</button>
+      </div>
     </section>
 
     <!-- Botón principal inferior -->
@@ -818,7 +884,7 @@
           <path d="M7.5 7.5L12 3l4.5 4.5"></path>
           <path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"></path>
         </svg>
-        <span>Exportar y Compartir en Instagram</span>
+        <span>Exportar vídeo</span>
       </button>
     </footer>
   </main>
@@ -852,14 +918,14 @@
        controladores. webgl_engine.js expone window.BlueDotEngine antes de que
        app.js lo use, y raw_decoder.js debe existir antes de app.js. -->
   <script src="./raw_decoder.js"></script>
-  <script src="./webgl_engine.js"></script>
+  <script src="./webgl_engine.js?v=86"></script>
   <script src="./inpaint_engine.js"></script>
-  <script src="./layer_compositor.js"></script>
-  <script src="./bluedot_ai.js"></script>
-  <script src="./i18n.js"></script>
-  <script src="./app.js"></script>
-  <script src="./video_webgl.js"></script>
-  <script src="./video_exporter.js"></script>
-  <script src="./video_app.js"></script>
+  <script src="./layer_compositor.js?v=86"></script>
+  <script src="./bluedot_ai.js?v=86"></script>
+  <script src="./i18n.js?v=86"></script>
+  <script src="./app.js?v=86"></script>
+  <script src="./video_webgl.js?v=86"></script>
+  <script src="./video_exporter.js?v=86"></script>
+  <script src="./video_app.js?v=86"></script>
 </body>
 </html>

@@ -256,6 +256,8 @@
   let openDrawer = null; // null | 'ai' | 'style' | 'fx' | 'crop' | 'sharp' | 'blend' | 'frame' | 'layers' | 'caption'
   let brushMode = null;  // null | 'paint' | 'erase'
   let layerMaskBrushActive = false;
+  let localBrushPanel = null;
+  let pickingEyes = false;
   let layerMaskTint = 0.0;
   let paintBrushActive = false;
   let paintColor = '#F7A263';
@@ -725,6 +727,10 @@
       layerMaskBrushActive = false;
       layerMaskTint = 0.0;
       paintBrushActive = false;
+    }
+    if (prevDrawer !== openDrawer) {
+      localBrushPanel = null;
+      pickingEyes = false;
     }
     if (openDrawer === 'fusion') {
       renderFusionSourceStrip();
@@ -1338,6 +1344,9 @@
     const baseOpts = {
       aiProfile: photo.aiProfile,
       sceneEdit: photo.sceneEdit,
+      eyeStrength: photo.eyeStrength,
+      eyeRegions: photo.eyeRegions,
+      useVisionMask: photo.useVisionMask,
       aiLightStrength: photo.aiLightStrength,
       aiDarkStrength: photo.aiDarkStrength,
       colorSat: photo.colorSat,
@@ -1428,6 +1437,8 @@
 
   async function selectPhoto(index) {
     if (index < 0 || index >= photos.length) return;
+    localBrushPanel = null;
+    pickingEyes = false;
     activeIndex = index;
     isComparing = false;
     showMaskTint = 0.0;
@@ -1575,7 +1586,8 @@
 
   function requestScene(photo) {
     const profile = photo?.aiProfile;
-    if (!profile || profile.cloudAiSummary || photo.sceneRequest || !navigator.onLine || !window.BlueDotCloudAI) return;
+    if (!profile || profile.cloudAiSummary || !navigator.onLine || !window.BlueDotCloudAI) return;
+    if (photo.sceneRequest) return photo.sceneRequest;
     photo.sceneRequest = window.BlueDotCloudAI.analyzePhoto(photo.decodedBlob || photo.file).then((cloud) => {
       if (photo.aiProfile !== profile) return;
       const ideas = cloud.ideas?.filter((idea) => idea && presetById[idea.presetId] && Number.isFinite(idea.intensity));
@@ -1583,15 +1595,20 @@
       // Older deployments return visual suggestions without a structured subject or focus.
       const structured = Object.prototype.hasOwnProperty.call(sceneNames, cloud.genre);
       const genre = structured ? cloud.genre : profile.genre;
+      if (structured) window.BlueDotEngine.refineSubjectFromVision?.(profile, cloud);
       const recipes = ideas.map((idea) => window.BlueDotEngine.buildSmartAutoRecipe(
         genre, profile.sceneKey, profile.stats, structured ? cloud : null, idea));
       profile.cloudAiSummary = cloud.summary || recipes[0].rationale || sceneName(genre);
       profile.cloudGenre = structured ? genre : null;
+      photo.sceneError = '';
       profile.autoRecipe = recipes[0];
       profile.suggestions = recipes.slice(1);
-    }).catch(() => {
+    }).catch((error) => {
+      photo.sceneError = error.code === 'provider_auth'
+        ? sceneText('La clave de IA online debe renovarse. Ajustes locales disponibles.', 'The online AI key must be renewed. Local adjustments are available.')
+        : sceneText('Análisis online no disponible. Ajustes locales disponibles.', 'Online analysis unavailable. Local adjustments are available.');
       if (photos[activeIndex] === photo && !aiIdeasPanel.classList.contains('is-hidden')) {
-        showToast(sceneText('Análisis en línea no disponible. Usando ajustes locales.', 'Online analysis unavailable. Using local adjustments.'));
+        showToast(photo.sceneError);
       }
     }).finally(() => {
       photo.sceneRequest = null;
@@ -1599,6 +1616,7 @@
         showAiIdeasPanel(photo);
       }
     });
+    return photo.sceneRequest;
   }
 
   async function applySmartAutoRecipe() {
@@ -2151,6 +2169,9 @@
   // Entrada neutral: la foto llega intacta, sin estilo ni ediciones activas.
   function applyNeutralEntry(photo) {
     if (!photo) return;
+    photo.eyeStrength = 0;
+    photo.eyeRegions = null;
+    photo.useVisionMask = false;
     photo.intensity = 0.0;
     photo.aiLightStrength = 0.0;
     photo.aiDarkStrength = 0.0;
@@ -2214,6 +2235,7 @@
       photo.editorialStrength = mode === 4 ? 0.88 : 0.78;
     }
     photo.editorialMode = mode;
+    photo.useVisionMask = !!photo.aiProfile?.visionMask;
     if (mode === 4) {
       photo.fusionMode = photo.fusionMode || 2;
       if (photo.fusionAmount <= 0.005) photo.fusionAmount = 0.56;
@@ -2246,6 +2268,7 @@
 
   function hideAiIdeasPanel() {
     pendingAuto = null;
+    if (localBrushPanel === 'ideas') localBrushPanel = null;
     if (aiIdeasPanel) aiIdeasPanel.classList.add('is-hidden');
     aiDrawerBtn.setAttribute('aria-expanded', 'false');
     syncPreviewLayout();
@@ -2262,7 +2285,7 @@
     items.push({ kind: 'auto', icon: '✦',
       title: sceneText('Auto IA', 'Auto AI') + (profile.cloudGenre ? ' · ' + sceneName(genre) : ''),
       desc: waiting ? sceneText('Analizando sujeto, luz y color…', 'Analyzing subject, light and color…')
-        : profile.cloudAiSummary || localLabel });
+        : profile.cloudAiSummary || photo.sceneError || localLabel });
     const sugs = profile.suggestions || [];
     sugs.slice(0, 3).forEach((sug, i) => {
       items.push({
@@ -2325,6 +2348,7 @@
     syncEditorialIdeaUI(photo);
     aiIdeasPanel.classList.remove('is-hidden');
     aiDrawerBtn.setAttribute('aria-expanded', 'true');
+    syncLocalEditorControls(photo);
     syncPreviewLayout();
   }
 
@@ -2372,6 +2396,7 @@
   ];
 
   function syncManualToneSliders(photo) {
+    syncLocalEditorControls(photo);
     MANUAL_TONE_SLIDERS.forEach(([sliderId, valId, key, format]) => {
       const el = document.getElementById(sliderId);
       if (!el) return;
@@ -2382,6 +2407,133 @@
       if (val) val.textContent = format(current);
     });
   }
+
+  function syncLocalEditorControls(photo) {
+    const strength = Math.round((photo?.eyeStrength || 0) * 100);
+    const slider = document.getElementById('eye-strength-slider');
+    const readout = document.getElementById('eye-strength-val');
+    if (slider) slider.value = strength;
+    if (readout) readout.textContent = strength + '%';
+    const pick = document.getElementById('eye-pick-btn');
+    if (pick) {
+      pick.classList.toggle('is-active', pickingEyes);
+      pick.setAttribute('aria-pressed', String(pickingEyes));
+    }
+    for (const button of document.querySelectorAll('[data-local-brush]')) {
+      const active = localBrushPanel === button.dataset.localBrush;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+  }
+
+  function setEyeRegions(photo, regions) {
+    photo.eyeRegions = regions;
+    if (!photo.eyeStrength) photo.eyeStrength = 0.55;
+    pushEditHistory(photo, true);
+    syncLocalEditorControls(photo);
+    redrawPreview();
+  }
+
+  function localEyeRegions(profile) {
+    if (!profile?.portraitMode) return [];
+    const [, , rx, ry] = profile.faceRect;
+    return [profile.eyeLeft, profile.eyeRight].map(([x, y]) =>
+      [x, y, Math.min(0.06, rx * 0.28), Math.min(0.045, ry * 0.20)]);
+  }
+
+  document.getElementById('eye-auto-btn')?.addEventListener('click', async (event) => {
+    const photo = photos[activeIndex];
+    if (!photo?.aiProfile) return;
+    selectAdjustmentLayer(photo);
+    const layer = photo.activeLayerIndex;
+    const before = photo.eyeRegions;
+    const button = event.currentTarget;
+    pickingEyes = false;
+    button.disabled = true;
+    syncLocalEditorControls(photo);
+    try {
+      await requestScene(photo);
+      if (photos[activeIndex] !== photo || openDrawer !== 'ai' ||
+          photo.activeLayerIndex !== layer || photo.eyeRegions !== before || pickingEyes) return;
+      const regions = photo.aiProfile.visionEyes ?? localEyeRegions(photo.aiProfile);
+      if (regions.length) setEyeRegions(photo, regions);
+      else showToast(sceneText('No veo ojos claros. Puedes marcarlos en la foto.', 'No clear eyes found. You can mark them on the photo.'));
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  document.getElementById('eye-pick-btn')?.addEventListener('click', () => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    selectAdjustmentLayer(photo);
+    pickingEyes = !pickingEyes;
+    eyePicks = [];
+    if (pickingEyes) showToast(sceneText('Toca el centro de uno o dos ojos.', 'Tap the center of one or two eyes.'));
+    syncLocalEditorControls(photo);
+  });
+
+  document.getElementById('eye-strength-slider')?.addEventListener('input', (event) => {
+    const photo = photos[activeIndex];
+    if (!photo) return;
+    selectAdjustmentLayer(photo);
+    if (!photo.eyeRegions?.length) photo.eyeRegions = photo.aiProfile?.visionEyes ?? localEyeRegions(photo.aiProfile);
+    photo.eyeStrength = Number(event.currentTarget.value) / 100;
+    syncLocalEditorControls(photo);
+    redrawPreview();
+  });
+
+  let eyePicks = [];
+  function markEye(photo, event) {
+    const point = clientToFullUV(event.clientX, event.clientY);
+    if (!point) return;
+    const rect = previewCanvas.getBoundingClientRect();
+    const detected = localEyeRegions(photo.aiProfile)[0];
+    const radius = (size, fallback) => Math.min(0.045, Math.max(0.005, fallback || 7 / Math.max(1, size * photo.zoom)));
+    eyePicks.push([point.fullU, point.fullV, radius(rect.width, detected?.[2]), radius(rect.height, detected?.[3])]);
+    pickingEyes = eyePicks.length < 2;
+    setEyeRegions(photo, eyePicks.slice());
+  }
+
+  function addLocalBrushButton(panelName, toolbar) {
+    if (!toolbar) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'pill-btn ratio-btn local-brush-btn';
+    button.dataset.localBrush = panelName;
+    button.textContent = 'Pincel local';
+    button.setAttribute('aria-pressed', 'false');
+    toolbar.insertBefore(button, toolbar.querySelector('.drawer-close'));
+    button.addEventListener('click', () => {
+      const photo = photos[activeIndex];
+      const compositor = window.BlueDotLayers;
+      if (!photo || !compositor) return;
+      if (localBrushPanel === panelName) {
+        localBrushPanel = null;
+      } else {
+        const layers = compositor.ensurePhotoLayers(photo);
+        compositor.syncActiveLayerFromPhoto(photo);
+        if (!layers[photo.activeLayerIndex]?.localBrush) {
+          const layer = compositor.createAdjustmentLayer(sceneText('Ajuste local', 'Local adjustment'), photo, true);
+          layer.localBrush = true;
+          layer.hasMask = true;
+          compositor.ensureLayerMaskCanvas(layer);
+          layers.push(layer);
+          compositor.loadLayerIntoPhoto(photo, layers.length - 1);
+        }
+        pickingEyes = false;
+        localBrushPanel = panelName;
+        showToast(sceneText('Pinta la zona donde quieres aplicar los ajustes de esta capa.', 'Paint where you want this layer’s adjustments to appear.'));
+      }
+      updateHeaderControls();
+      redrawPreview();
+    });
+  }
+
+  for (const [name, panel] of [['ai', aiDrawer], ['style', styleDrawer], ['fx', fxDrawer], ['sharp', sharpDrawer], ['blend', blendDrawer]]) {
+    addLocalBrushButton(name, panel?.querySelector('.drawer-head'));
+  }
+  addLocalBrushButton('ideas', aiIdeasPanel?.querySelector('.ai-ideas-head'));
 
   MANUAL_TONE_SLIDERS.forEach(([sliderId, valId, key, format]) => {
     const el = document.getElementById(sliderId);
@@ -2547,6 +2699,7 @@
   let lastEraseClientY = null;
 
   function clientToFullUV(clientX, clientY) {
+    if (!lastTransform) return null;
     const rect = previewCanvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
     const u = (clientX - rect.left) / rect.width;
@@ -2710,6 +2863,10 @@
     if (ev.button !== undefined && ev.button !== 0) return;
     const photo = photos[activeIndex];
     if (!photo) return;
+    if (openDrawer === 'ai' && pickingEyes && ev.isPrimary) {
+      markEye(photo, ev);
+      return;
+    }
 
     activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     try {
@@ -2739,7 +2896,8 @@
         return;
       }
 
-      if (openDrawer === 'layers' && layerMaskBrushActive) {
+      if ((openDrawer === 'layers' && layerMaskBrushActive) ||
+          (localBrushPanel && (localBrushPanel !== 'fx' || activeFxTab !== 'erase'))) {
         gestureMode = 'layer-mask';
         lastLayerMaskX = null;
         lastLayerMaskY = null;
@@ -2912,6 +3070,50 @@
   previewWrapper.addEventListener('pointercancel', handlePointerEnd);
   previewWrapper.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  // On touchscreens a vertical scroll through a slider must not change its value.
+  for (const slider of document.querySelectorAll('input.bluedot-slider[type="range"]')) {
+    let drag = null;
+    slider.addEventListener('pointerdown', (event) => {
+      if (event.pointerType !== 'touch' || !event.isPrimary || slider.disabled) return;
+      event.preventDefault();
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, value: slider.value, axis: null };
+      slider.setPointerCapture(event.pointerId);
+    });
+    slider.addEventListener('pointermove', (event) => {
+      if (drag?.id !== event.pointerId) return;
+      const dx = Math.abs(event.clientX - drag.x);
+      const dy = Math.abs(event.clientY - drag.y);
+      if (!drag.axis && Math.max(dx, dy) >= 8) drag.axis = dx > dy * 1.25 ? 'x' : 'y';
+      if (drag.axis !== 'x') return;
+      const rect = slider.getBoundingClientRect();
+      if (!rect.width) return;
+      const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+      const min = Number(slider.min || 0);
+      const max = Number(slider.max || 100);
+      const step = Number(slider.step) || 1;
+      const value = min + Math.round((max - min) * ratio / step) * step;
+      slider.value = String(value);
+      if (slider.value !== drag.value) {
+        drag.value = slider.value;
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    slider.addEventListener('input', (event) => {
+      if (!drag || !event.isTrusted) return;
+      slider.value = drag.value;
+      event.stopImmediatePropagation();
+    }, true);
+    const finish = (event) => {
+      if (drag?.id !== event.pointerId) return;
+      const changed = drag.axis === 'x';
+      drag = null;
+      if (changed) slider.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    slider.addEventListener('pointerup', finish);
+    slider.addEventListener('pointercancel', finish);
+    slider.addEventListener('lostpointercapture', finish);
+  }
+
   // ---------- Full-Resolution Export & Web Share API ----------
 
   async function renderSocialPreviewToFile(photo, onProgress) {
@@ -3050,6 +3252,9 @@
         onProgress,
         aiProfile: photo.aiProfile,
         sceneEdit: photo.sceneEdit,
+        eyeStrength: photo.eyeStrength,
+        eyeRegions: photo.eyeRegions,
+        useVisionMask: photo.useVisionMask,
         aiLightStrength: photo.aiLightStrength,
         aiDarkStrength: photo.aiDarkStrength,
         colorSat: photo.colorSat,
@@ -3135,17 +3340,25 @@
     }
   }
 
+  function canShareFiles(files) {
+    try { return typeof navigator.share === 'function' && !!navigator.canShare?.({ files }); }
+    catch (_) { return false; }
+  }
+
   function showReadySheet(files, opts) {
     pendingShareFiles = files;
     const isVideo = opts && opts.isVideo;
     const firstTel = files && files[0] && files[0]._telemetry;
     if (isVideo) {
-      readyTitle.textContent = 'Vídeo listo para Instagram';
-      readySub.textContent = firstTel
-        ? `${firstTel} · Toca para compartir o guardar.`
-        : 'Toca para abrir Instagram Reels/Feed o guardar en tu dispositivo.';
+      const canShare = canShareFiles(files);
+      readyShareBtn.classList.toggle('is-hidden', !canShare);
+      readyTitle.textContent = 'Vídeo listo';
+      const action = canShare ? 'Toca para compartir o guardar.'
+        : 'Guárdalo y compártelo desde tu galería.';
+      readySub.textContent = firstTel ? `${firstTel} · ${action}` : action;
       readyDownloadBtn.textContent = 'Guardar vídeo';
     } else {
+      readyShareBtn.classList.remove('is-hidden');
       const labelQuality = exportProfile === 'png'
         ? 'Master PNG sin pérdida'
         : (exportProfile === 'original' ? 'JPEG original' : 'Redes HD');
@@ -3168,11 +3381,12 @@
   async function shareOrDownloadFiles(files, fromFreshGesture, opts) {
     const isVideo = opts && opts.isVideo;
     const firstTel = files && files[0] && files[0]._telemetry;
-    const canWebShare =
-      typeof navigator !== 'undefined' &&
-      typeof navigator.share === 'function' &&
-      typeof navigator.canShare === 'function' &&
-      navigator.canShare({ files });
+    const canWebShare = canShareFiles(files);
+
+    if (isVideo && (!fromFreshGesture || !canWebShare)) {
+      showReadySheet(files, opts);
+      return;
+    }
 
     if (canWebShare) {
       try {
@@ -3185,11 +3399,15 @@
         return;
       } catch (err) {
         if (err && err.name === 'AbortError') {
-          hideReadySheet();
+          if (!isVideo) hideReadySheet();
           return;
         }
         if (err && err.name === 'NotAllowedError' && !fromFreshGesture) {
           showReadySheet(files, opts);
+          return;
+        }
+        if (isVideo) {
+          showToast('No se pudo abrir Compartir. Puedes guardar el vídeo desde aquí.');
           return;
         }
       }
@@ -3272,7 +3490,7 @@
     'warmth', 'tint', 'satWarm', 'satCool',
     'toneBlack', 'toneWhite', 'toneGamma', 'flipH',
     'fxGlow', 'fxMotionBlur', 'fxMotionAngle', 'fxHdr', 'fxFilm', 'fxGrain', 'fxDream', 'fxGaussian', 'fxDoubleExp',
-    'editorialMode', 'editorialStrength',
+    'editorialMode', 'editorialStrength', 'useVisionMask', 'eyeStrength', 'eyeRegions',
     'cropMode', 'zoom', 'angle',
     'sharpStrength', 'deblurStrength', 'denoise',
     'fusionMode', 'fusionAmount', 'fusionSourceId', 'fusionLabel',
@@ -3448,6 +3666,9 @@
     if (!photo) return;
     // Reset = foto intacta: sin estilo (NATURAL), sin IA, nada seleccionado.
     photo.sceneEdit = null;
+    photo.eyeStrength = 0;
+    photo.eyeRegions = null;
+    photo.useVisionMask = false;
     photo.presetId = DEFAULT_PRESET_ID;
     photo.intensity = 0.0;
     photo.preset2Id = null;
@@ -3547,11 +3768,14 @@
   window.addEventListener('popstate', () => {
     if (!welcomeScreen.classList.contains('is-hidden')) return;
     protectEditorFromBack();
+    const videoClose = document.querySelector('#video-editor-screen:not(.is-hidden) [data-video-panel]:not(.is-hidden) [data-video-close]');
     if (pendingShareFiles) hideReadySheet();
     else if (!editorScreen.classList.contains('is-hidden') && aiIdeasPanel && !aiIdeasPanel.classList.contains('is-hidden')) {
       hideAiIdeasPanel();
     } else if (!editorScreen.classList.contains('is-hidden') && openDrawer) {
       setDrawer(null);
+    } else if (videoClose) {
+      videoClose.click();
     } else {
       showToast('Usa el botón Inicio para salir del editor.');
     }

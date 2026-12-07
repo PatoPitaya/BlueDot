@@ -100,10 +100,13 @@
           ? { sceneVersion: 1, language: document.documentElement.lang } : {}) }),
         signal: controller.signal
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         const detail = String(result.error || '');
-        if (/no credits remaining|insufficient_quota|billing|quota/i.test(detail)) {
+        if (result.code === 'provider_auth' || /api key.*(expired|invalid)|incorrect api key/i.test(detail)) {
+          throw Object.assign(new Error('La clave del servicio de IA debe renovarse.'), { code: 'provider_auth' });
+        }
+        if (result.code === 'provider_quota' || /no credits remaining|insufficient_quota|billing|quota/i.test(detail)) {
           throw new Error('La cuenta de OpenAI no tiene créditos disponibles. Añade saldo para usar la IA online; mientras tanto siguen disponibles las ediciones locales.');
         }
         throw new Error(detail || 'La IA online no está disponible.');

@@ -821,6 +821,10 @@
     uniform sampler2D u_image2;
     uniform float u_fusionMode;
     uniform sampler2D u_editorialMask;
+    uniform vec2 u_subjectLighting;
+    uniform vec4 u_eyeEditLeft;
+    uniform vec4 u_eyeEditRight;
+    uniform float u_eyeStrength;
     uniform vec4 u_editorial; // style, strength, direction of light, sweep angle
     uniform float u_fusionAmount;
     uniform float u_aiLightStrength;
@@ -1375,6 +1379,8 @@
       return clamp(col * scale, 0.0, 1.0);
     }
 
+    vec3 lightDetectedSubject(vec3 col);
+
     vec3 applyEditorialGrade(vec3 col, vec3 orig, vec2 uv, vec2 fullUV) {
       float style = u_editorial.x;
       float strength = u_editorial.y;
@@ -1395,7 +1401,7 @@
                     texture2D(u_image, clamp(uv - vec2(0.0, d.y), 0.0, 1.0)).rgb;
         float detail = clamp(dot(orig - (across + down) * 0.25, luma), -0.07, 0.07);
         float mid = smoothstep(0.04, 0.23, lum) * (1.0 - smoothstep(0.63, 0.98, lum));
-        vec3 focused = col * (1.0 + 0.19 * mid) + detail * 0.42 * mid;
+        vec3 focused = lightDetectedSubject(col) + detail * 0.42 * mid;
         focused = mix(vec3(dot(focused, luma)), focused, 1.0 + 0.13 * mid);
         return clamp(mix(col, mix(background, focused, subject), strength), 0.0, 1.0);
       }
@@ -1525,7 +1531,32 @@
       return clamp(c * vig, 0.0, 1.0);
     }
 
-    // 1. Subject 3D Separation vs. Background (radial saliency + local high-freq detail)
+    vec3 lightDetectedSubject(vec3 col) {
+      float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      float lift = u_subjectLighting.x * smoothstep(0.035, 0.18, lum) * (1.0 - smoothstep(0.26, 0.80, lum));
+      float recover = u_subjectLighting.y * smoothstep(0.64, 0.98, lum);
+      return col * (1.0 + lift - recover);
+    }
+
+    float eyeWeight(vec2 pos, vec4 eye) {
+      return (1.0 - smoothstep(0.35, 1.0, length((pos - eye.xy) / max(eye.zw, vec2(0.0001))))) * step(0.001, eye.z);
+    }
+
+    vec3 enhanceEyes(vec3 col, vec3 orig, vec2 uv, vec2 fullUV) {
+      float weight = max(eyeWeight(fullUV, u_eyeEditLeft), eyeWeight(fullUV, u_eyeEditRight)) * u_eyeStrength;
+      if (weight <= 0.001) return col;
+      const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+      vec2 d = vec2(1.5) / u_tileSize;
+      vec3 neighbors = (texture2D(u_image, uv + vec2(d.x, 0.0)).rgb + texture2D(u_image, uv - vec2(d.x, 0.0)).rgb
+                 + texture2D(u_image, uv + vec2(0.0, d.y)).rgb + texture2D(u_image, uv - vec2(0.0, d.y)).rgb) * 0.25;
+      float lum = dot(col, luma);
+      float iris = smoothstep(0.055, 0.24, lum) * (1.0 - smoothstep(0.60, 0.93, lum));
+      float detail = clamp(dot(orig - neighbors, luma), -0.07, 0.07);
+      vec3 tuned = col * (1.0 + 0.22 * iris) + detail * 0.55 * iris;
+      return mix(col, tuned, weight);
+    }
+
+    // 1. Subject separation and detail
     vec3 applySubjectPop(vec3 col, vec3 orig, vec2 imgUV, vec2 fullUV, float amount) {
       float minDim = min(u_fullImageSize.x, u_fullImageSize.y);
       float radPx = clamp(minDim * 0.0032, 2.0, 10.0);
@@ -1546,12 +1577,13 @@
       float dist = length((fullUV - u_subjectCenter) * vec2(1.0, 0.86));
       float radialCore = 1.0 - smoothstep(0.18, 0.62, dist);
       float subjMask = clamp(radialCore * (0.62 + 0.38 * hfMask), 0.0, 1.0);
-      float bgMask = 1.0 - subjMask;
+      if (u_subjectLighting.x >= 0.0) subjMask = texture2D(u_editorialMask, fullUV).r;
 
       // Subject: micro-contrast + subtle warm skin/plumage glow + specular catchlights
       float cLum = dot(col, REC709);
       float midMask = smoothstep(0.05, 0.25, cLum) * (1.0 - smoothstep(0.76, 0.98, cLum));
       vec3 subjCol = clamp(col + detail * (0.48 * amount * midMask), 0.0, 1.0);
+      if (u_subjectLighting.x >= 0.0) subjCol = mix(subjCol, lightDetectedSubject(subjCol), clamp(amount * 3.0, 0.0, 1.0));
       subjCol = clamp(subjCol * mix(vec3(1.0), vec3(1.045, 1.015, 0.970), amount * 0.70), 0.0, 1.0);
       float catchlight = smoothstep(0.56, 0.92, cLum);
       subjCol = clamp(subjCol + vec3(0.085) * (catchlight * amount * (0.45 + 0.55 * hfMask)), 0.0, 1.0);
@@ -1886,7 +1918,11 @@
       }
       if (abs(u_toneBlack) > 0.0005 || abs(u_toneWhite - 1.0) > 0.001 || abs(u_toneGamma - 1.0) > 0.001) {
         vec3 g = pow(clamp(c, 0.0, 1.0), vec3(1.0 / max(u_toneGamma, 0.2)));
-        c = clamp(mix(vec3(u_toneBlack), vec3(u_toneWhite), g), 0.0, 1.0);
+        c = clamp(mix(vec3(max(0.0, u_toneBlack)), vec3(u_toneWhite), g), 0.0, 1.0);
+        if (u_toneBlack < 0.0) {
+          float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          c *= 1.0 + u_toneBlack * 2.4 * (1.0 - smoothstep(0.03, 0.55, l));
+        }
       }
       return c;
     }
@@ -2003,6 +2039,7 @@
       if (u_editorial.x > 0.5 && u_editorial.x < 3.5 && u_editorial.y > 0.005) {
         graded = applyEditorialGrade(graded, orig, imgUV, fullUV);
       }
+      if (u_eyeStrength > 0.005) graded = enhanceEyes(graded, orig, imgUV, fullUV);
 
       // Halation (primary + optional secondary blend + Film mode halation accent)
       float h1 = u_halation * clamp(u_intensity, 0.0, 1.0);
@@ -2170,6 +2207,10 @@
       image2: gl.getUniformLocation(program, 'u_image2'),
       fusionMode: gl.getUniformLocation(program, 'u_fusionMode'),
       editorialMask: gl.getUniformLocation(program, 'u_editorialMask'),
+      subjectLighting: gl.getUniformLocation(program, 'u_subjectLighting'),
+      eyeEditLeft: gl.getUniformLocation(program, 'u_eyeEditLeft'),
+      eyeEditRight: gl.getUniformLocation(program, 'u_eyeEditRight'),
+      eyeStrength: gl.getUniformLocation(program, 'u_eyeStrength'),
       editorial: gl.getUniformLocation(program, 'u_editorial'),
       fusionAmount: gl.getUniformLocation(program, 'u_fusionAmount'),
       aiLightStrength: gl.getUniformLocation(program, 'u_aiLightStrength'),
@@ -2455,10 +2496,10 @@
     const foreground = new Float32Array(size).fill(Infinity);
     const background = new Float32Array(size).fill(Infinity);
     const face = subject.portraitMode > 0;
-    const cx = clamp(subject.subjectX, 0.12, 0.88);
-    const cy = clamp(subject.subjectY + (face ? 0.08 : 0), 0.12, 0.88);
-    const rx = clamp(face ? subject.faceRect[2] * 0.99 : 0.24, 0.14, 0.36);
-    const ry = clamp(face ? subject.faceRect[3] * 1.3 : 0.34, 0.21, 0.43);
+    const cx = clamp(subject.subjectX, 0.01, 0.99);
+    const cy = clamp(subject.subjectY + (face ? 0.08 : 0), 0.01, 0.99);
+    const rx = clamp(subject.subjectWidth / 2 || (face ? subject.faceRect[2] * 0.99 : 0.24), 0.04, 0.46);
+    const ry = clamp(subject.subjectHeight / 2 || (face ? subject.faceRect[3] * 1.3 : 0.34), 0.05, 0.46);
     let leftLight = 0;
     let rightLight = 0;
     for (let y = 0; y < h; y++) {
@@ -2510,21 +2551,55 @@
     }
 
     const pixels = new Uint8Array(size);
+    const sample = new Uint8Array(size * 4);
+    let subjectLuma = 0, subjectBright = 0, weight = 0;
     for (let i = 0; i < size; i++) {
       const similarity = background[i] / Math.max(1, foreground[i] + background[i]);
       const t = clamp((similarity - 0.24) / 0.52, 0, 1);
       pixels[i] = Math.round(t * t * (3 - 2 * t) * 255);
+      for (let c = 0; c < 3; c++) sample[i * 4 + c] = image[i * 3 + c];
+      sample[i * 4 + 3] = 255;
+      const lum = (0.2126 * image[i * 3] + 0.7152 * image[i * 3 + 1] + 0.0722 * image[i * 3 + 2]) / 255;
+      const core = (pixels[i] / 255) ** 2;
+      subjectLuma += lum * core;
+      subjectBright += core * clamp((lum - 0.68) * 4, 0, 1);
+      weight += core;
     }
-    return { width: w, height: h, pixels, lightSide: rightLight > leftLight * 1.03 ? 1 : 0 };
+    const average = subjectLuma / Math.max(weight, 0.001);
+    return { width: w, height: h, pixels, sample, lightSide: rightLight > leftLight * 1.03 ? 1 : 0,
+      lift: clamp((0.58 - average) * 0.83, 0, 0.37),
+      recovery: clamp(subjectBright / Math.max(weight, 0.001) * 0.24, 0, 0.15) };
+  }
+
+  function refineSubjectFromVision(profile, vision) {
+    const mask = profile.editorialMask;
+    if (vision.hasSubject && mask?.sample && Number.isFinite(vision.focusX) && Number.isFinite(vision.focusY)) {
+      profile.visionMask = buildEditorialMask(mask.sample, mask.width, mask.height, {
+        subjectX: vision.focusX, subjectY: vision.focusY,
+        subjectWidth: vision.subjectWidth, subjectHeight: vision.subjectHeight
+      });
+    }
+    if (Array.isArray(vision.eyes)) profile.visionEyes = vision.eyes.slice(0, 2)
+      .filter(e => e && [e.x, e.y, e.width, e.height].every(Number.isFinite)
+        && e.x >= 0 && e.x <= 1 && e.y >= 0 && e.y <= 1 && e.width > 0 && e.height > 0)
+      .map(e => [e.x, e.y, clamp(e.width * 0.60, 0.003, 0.085), clamp(e.height * 0.68, 0.003, 0.085)]);
   }
 
   function applyEditorialUniforms(pipe, opts) {
-    const mask = opts.aiProfile && opts.aiProfile.editorialMask;
+    const p = opts.aiProfile;
+    const mask = (opts.useVisionMask || opts.sceneEdit?.useVisionMask) && p?.visionMask || p?.editorialMask;
     const mode = opts.editorialMode || 0;
     const gl = pipe.gl;
+    const maskedPop = !!mask && !!opts.sceneEdit && opts.subjectPop > 0.005;
+    gl.uniform2f(pipe.uniforms.subjectLighting, mask && (maskedPop || mode === 1) ? mask.lift : -1,
+      mask ? mask.recovery : 0);
+    const eyes = opts.eyeRegions || [];
+    gl.uniform4fv(pipe.uniforms.eyeEditLeft, eyes[0] || [0, 0, 0, 0]);
+    gl.uniform4fv(pipe.uniforms.eyeEditRight, eyes[1] || [0, 0, 0, 0]);
+    gl.uniform1f(pipe.uniforms.eyeStrength, eyes.length ? clamp(opts.eyeStrength || 0, 0, 1) : 0);
     gl.uniform4f(pipe.uniforms.editorial, mask ? mode : 0, clamp(opts.editorialStrength || 0, 0, 1),
       mask ? mask.lightSide : 0, opts.fxMotionAngle || 0);
-    if (!mask || !mode || pipe.lastEditorialMask === mask) return;
+    if (!mask || (!mode && !maskedPop) || pipe.lastEditorialMask === mask) return;
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, pipe.editorialTexture);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -3002,6 +3077,7 @@
       foregroundAnchor: value('foregroundAnchor', genre === 'landscape' ? 0.09 : 0, 0, 0.17) * (1 - shadows),
       sceneEdit: {
         genre,
+        useVisionMask: vision?.hasSubject === true,
         x: focal && Number.isFinite(vision?.focusX) ? clamp(vision.focusX, 0, 1) : null,
         y: focal && Number.isFinite(vision?.focusY) ? clamp(vision.focusY, 0, 1) : null,
         shadowGain: value('shadowGain', night ? 0.62 : 0.85 + shadows * 0.3, 0, 1.35) * clean,
@@ -4701,6 +4777,7 @@
   }
 
   BlueDotEngine.buildSmartAutoRecipe = buildSmartAutoRecipe;
+  BlueDotEngine.refineSubjectFromVision = refineSubjectFromVision;
   BlueDotEngine.computeTransformState = computeTransformState;
   BlueDotEngine.computeCropRect = computeCropRect;
   BlueDotEngine.computeSmartOffsetForCrop = computeSmartOffsetForCrop;
