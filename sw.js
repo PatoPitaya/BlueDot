@@ -1,15 +1,15 @@
-const CACHE_NAME = 'bluedot-v86';
+const CACHE_NAME = 'bluedot-v88';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=86',
+  './styles.css?v=87',
   './raw_decoder.js',
-  './webgl_engine.js?v=86',
+  './webgl_engine.js?v=87',
   './inpaint_engine.js',
-  './layer_compositor.js?v=86',
+  './layer_compositor.js?v=87',
   './bluedot_ai.js?v=86',
-  './i18n.js?v=86',
-  './app.js?v=86',
+  './i18n.js?v=87',
+  './app.js?v=88',
   './video_webgl.js?v=86',
   './video_exporter.js?v=86',
   './vendor/mediabunny/mediabunny.min.mjs',

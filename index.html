@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="./styles.css?v=86">
+  <link rel="stylesheet" href="./styles.css?v=87">
 </head>
 <body>
   <input id="file-input" type="file" accept="image/jpeg,image/png,image/x-sony-arw,image/x-adobe-dng,.arw,.ARW,.dng,.DNG,.cr2,.CR2,.cr3,.CR3,.nef,.NEF,.raf,.RAF,.orf,.ORF,.rw2,.RW2" multiple hidden>
@@ -212,14 +212,23 @@
         <span class="ai-ideas-title">✦ Ideas IA para tu foto</span>
         <button id="ai-ideas-close" class="drawer-close" type="button" aria-label="Cerrar ideas">✕</button>
       </div>
+      <div id="ai-scene-modes" class="ai-scene-modes" role="group" aria-label="Tipo de edición">
+        <button type="button" class="pill-btn ratio-btn" data-scene-mode="auto" aria-pressed="false">Auto</button>
+        <button type="button" class="pill-btn ratio-btn" data-scene-mode="wildlife" aria-pressed="false">Fauna</button>
+        <button type="button" class="pill-btn ratio-btn" data-scene-mode="street" aria-pressed="false">Calle</button>
+      </div>
       <div class="ai-ideas-actions">
         <button id="ai-ideas-manual-btn" class="pill-btn ratio-btn" type="button">Ajustes IA</button>
+        <button id="ai-ideas-compare" class="pill-btn ratio-btn" type="button" aria-pressed="false">Antes</button>
         <button id="ai-ideas-share-btn" class="btn-primary ai-ideas-share" type="button">Compartir ↗</button>
       </div>
-      <label id="editorial-strength-control" class="slider-item is-hidden">
-        <span class="slider-meta"><span>Fuerza artística</span><span id="editorial-strength-val" class="slider-val">78%</span></span>
-        <input id="editorial-strength-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="78">
-      </label>
+      <div id="editorial-strength-control" class="ai-detail-controls is-hidden">
+        <label class="slider-item">
+          <span class="slider-meta"><span id="editorial-strength-title">Fuerza artística</span><span id="editorial-strength-val" class="slider-val">78%</span></span>
+          <input id="editorial-strength-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="78">
+        </label>
+        <button id="ai-subject-pick" class="pill-btn ratio-btn is-hidden" type="button" aria-pressed="false">Corregir sujeto</button>
+      </div>
       <div id="ai-ideas-list" class="ai-ideas-list"></div>
     </div>
 
@@ -918,12 +927,12 @@
        controladores. webgl_engine.js expone window.BlueDotEngine antes de que
        app.js lo use, y raw_decoder.js debe existir antes de app.js. -->
   <script src="./raw_decoder.js"></script>
-  <script src="./webgl_engine.js?v=86"></script>
+  <script src="./webgl_engine.js?v=87"></script>
   <script src="./inpaint_engine.js"></script>
-  <script src="./layer_compositor.js?v=86"></script>
+  <script src="./layer_compositor.js?v=87"></script>
   <script src="./bluedot_ai.js?v=86"></script>
-  <script src="./i18n.js?v=86"></script>
-  <script src="./app.js?v=86"></script>
+  <script src="./i18n.js?v=87"></script>
+  <script src="./app.js?v=88"></script>
   <script src="./video_webgl.js?v=86"></script>
   <script src="./video_exporter.js?v=86"></script>
   <script src="./video_app.js?v=86"></script>

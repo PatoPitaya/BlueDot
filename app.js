@@ -197,6 +197,9 @@
   const aiIdeasPanel         = document.getElementById('ai-ideas-panel');
   const aiIdeasList          = document.getElementById('ai-ideas-list');
   const aiIdeasClose         = document.getElementById('ai-ideas-close');
+  const aiSceneButtons       = [...document.querySelectorAll('#ai-scene-modes [data-scene-mode]')];
+  const aiSubjectPick        = document.getElementById('ai-subject-pick');
+  const aiIdeasCompare       = document.getElementById('ai-ideas-compare');
   const aiIdeasManualBtn     = document.getElementById('ai-ideas-manual-btn');
   const manualAiBtn          = document.getElementById('manual-ai-btn');
   const aiIdeasShareBtn      = document.getElementById('ai-ideas-share-btn');
@@ -256,8 +259,9 @@
   let openDrawer = null; // null | 'ai' | 'style' | 'fx' | 'crop' | 'sharp' | 'blend' | 'frame' | 'layers' | 'caption'
   let brushMode = null;  // null | 'paint' | 'erase'
   let layerMaskBrushActive = false;
-  let localBrushPanel = null;
+  let localBrushSession = null;
   let pickingEyes = false;
+  let pickingSubject = false;
   let layerMaskTint = 0.0;
   let paintBrushActive = false;
   let paintColor = '#F7A263';
@@ -265,7 +269,7 @@
   let activePaintStroke = null;
   let toolsVisible = false;
   let activeFxTab = 'glow';
-  let eraseBrushActive = true;
+  let eraseBrushActive = false;
   let eraseBrushSize = 35;
   let activeErasePoints = [];
   let showMaskTint = 0.0;
@@ -680,6 +684,7 @@
   function setDrawer(name) {
     const prevDrawer = openDrawer;
     openDrawer = openDrawer === name ? null : name;
+    const stoppedLocalBrush = prevDrawer !== openDrawer && finishLocalBrush();
     editorScreen.classList.toggle('is-crop-open', openDrawer === 'crop');
 
     const drawerEls = [
@@ -718,18 +723,14 @@
       if (button) button.setAttribute('aria-expanded', String(openDrawer === drawer));
     });
 
-    if (openDrawer === 'sharp') {
-      brushMode = brushMode || 'paint';
-    } else {
-      brushMode = null;
-    }
+    if (prevDrawer !== openDrawer) brushMode = null;
+    if (openDrawer !== 'fx') eraseBrushActive = false;
     if (openDrawer !== 'layers') {
       layerMaskBrushActive = false;
       layerMaskTint = 0.0;
       paintBrushActive = false;
     }
     if (prevDrawer !== openDrawer) {
-      localBrushPanel = null;
       pickingEyes = false;
     }
     if (openDrawer === 'fusion') {
@@ -743,6 +744,7 @@
       renderCaptionDrawerUI();
     }
     updateHeaderControls();
+    if (stoppedLocalBrush) redrawPreview();
     syncPreviewLayout();
   }
 
@@ -1344,6 +1346,7 @@
     const baseOpts = {
       aiProfile: photo.aiProfile,
       sceneEdit: photo.sceneEdit,
+      wildlifeSubject: photo.wildlifeSubject,
       eyeStrength: photo.eyeStrength,
       eyeRegions: photo.eyeRegions,
       useVisionMask: photo.useVisionMask,
@@ -1437,7 +1440,12 @@
 
   async function selectPhoto(index) {
     if (index < 0 || index >= photos.length) return;
-    localBrushPanel = null;
+    finishLocalBrush();
+    brushMode = null;
+    eraseBrushActive = false;
+    layerMaskBrushActive = false;
+    layerMaskTint = 0;
+    paintBrushActive = false;
     pickingEyes = false;
     activeIndex = index;
     isComparing = false;
@@ -1582,7 +1590,7 @@
   };
   const sceneText = (es, en) => document.documentElement.lang === 'en' ? en : es;
   const sceneName = (genre) => sceneText(...(sceneNames[genre] || sceneNames.other));
-  let pendingAuto = null;
+  const NATURAL_WILDLIFE = 5;
 
   function requestScene(photo) {
     const profile = photo?.aiProfile;
@@ -1607,40 +1615,67 @@
       photo.sceneError = error.code === 'provider_auth'
         ? sceneText('La clave de IA online debe renovarse. Ajustes locales disponibles.', 'The online AI key must be renewed. Local adjustments are available.')
         : sceneText('Análisis online no disponible. Ajustes locales disponibles.', 'Online analysis unavailable. Local adjustments are available.');
-      if (photos[activeIndex] === photo && !aiIdeasPanel.classList.contains('is-hidden')) {
+      if (photos[activeIndex] === photo && (photo.sceneMode === null || photo.sceneMode === 'auto') &&
+          !aiIdeasPanel.classList.contains('is-hidden')) {
         showToast(photo.sceneError);
       }
     }).finally(() => {
       photo.sceneRequest = null;
-      if (photos[activeIndex] === photo && photo.aiProfile === profile && !aiIdeasPanel.classList.contains('is-hidden')) {
+      if (photos[activeIndex] === photo && photo.aiProfile === profile &&
+          (photo.sceneMode === null || photo.sceneMode === 'auto') && !aiIdeasPanel.classList.contains('is-hidden')) {
         showAiIdeasPanel(photo);
       }
     });
     return photo.sceneRequest;
   }
 
-  async function applySmartAutoRecipe() {
+  function currentPhotoView(photo) {
+    if (!lastTransform || (photo.cropMode === 'original' && photo.zoom <= 1.01 && !photo.angle)) return null;
+    const { uvCenter, uvAxisX, uvAxisY } = lastTransform;
+    const dx = (Math.abs(uvAxisX[0]) + Math.abs(uvAxisY[0])) * 0.5;
+    const dy = (Math.abs(uvAxisX[1]) + Math.abs(uvAxisY[1])) * 0.5;
+    return { left: Math.max(0, uvCenter[0] - dx), top: Math.max(0, uvCenter[1] - dy),
+      right: Math.min(1, uvCenter[0] + dx), bottom: Math.min(1, uvCenter[1] + dy) };
+  }
+
+  function sceneRecipe(photo, mode) {
+    const profile = photo.aiProfile;
+    if (mode === 'auto' || profile.cloudGenre === mode) return profile.autoRecipe;
+    return window.BlueDotEngine.buildSmartAutoRecipe(mode, profile.sceneKey, profile.stats);
+  }
+
+  function applySmartAutoRecipe(mode = 'auto') {
     const photo = photos[activeIndex];
     if (!photo?.aiProfile?.autoRecipe) return;
-    if (photo.sceneRequest) {
-      const intent = pendingAuto = {};
-      const before = historyFingerprint(snapshotEditState(photo));
-      const layer = photo.activeLayerIndex;
-      showAiIdeasPanel(photo, 'auto');
-      await photo.sceneRequest;
-      if (pendingAuto !== intent) return;
-      pendingAuto = null;
-      if (photos[activeIndex] !== photo || !photo.aiProfile || aiIdeasPanel.classList.contains('is-hidden')
-          || layer !== photo.activeLayerIndex || before !== historyFingerprint(snapshotEditState(photo))) return;
-    }
-    const rec = photo.aiProfile.autoRecipe;
+    exitCompare();
+    setSubjectPicking(false);
+    const rec = sceneRecipe(photo, mode);
     applyPhotoAIRecipe(photo, rec, true);
+    photo.sceneMode = mode;
+    if (rec.sceneEdit.genre === 'wildlife') {
+      const profile = photo.aiProfile;
+      const view = currentPhotoView(photo);
+      const focus = profile.autoRecipe.sceneEdit;
+      const cloudFocusVisible = !view || (Number.isFinite(focus.x) && Number.isFinite(focus.y) &&
+        focus.x >= view.left && focus.x <= view.right && focus.y >= view.top && focus.y <= view.bottom);
+      const useVision = profile.cloudGenre === 'wildlife' && !!profile.visionMask && cloudFocusVisible;
+      const useLocalDetection = !view && profile.genre === 'wildlife';
+      photo.editorialMode = NATURAL_WILDLIFE;
+      photo.editorialStrength = 0.72;
+      photo.intensity = photo.aiLightStrength = photo.subjectPop = photo.skyDrama = photo.foregroundAnchor = photo.radialLight = 0;
+      photo.colorSat = 1;
+      photo.useVisionMask = useVision;
+      photo.sceneEdit = { ...photo.sceneEdit, useVisionMask: useVision,
+        subjectSelection: !useVision && !useLocalDetection && !photo.wildlifeSubject
+          ? window.BlueDotEngine.chooseWildlifeSubject(profile, view) : null };
+      if (photo.deblurStrength === profile.autoDeblur) photo.deblurStrength = 0;
+    }
     pushEditHistory(photo, true);
     updateHeaderControls();
     redrawPreview();
     refreshSwatchesForActivePhoto();
-    showAiIdeasPanel(photo, 'auto');
-    showToast(rec.rationale || sceneText('Ajuste local', 'Local adjustment') + ' · ' + sceneName(rec.sceneEdit.genre), 3000);
+    showAiIdeasPanel(photo, mode === 'auto' ? 'auto' : null);
+    if (mode === 'auto') requestScene(photo);
   }
 
   function applyPhotoAIRecipe(photo, recipe, automatic) {
@@ -1651,6 +1686,7 @@
     };
     if (photo.editorialMode === 4) photo.fusionMode = 0;
     photo.editorialMode = 0;
+    photo.useVisionMask = false;
     photo.sceneEdit = recipe.sceneEdit || null;
     if (presetById[recipe.presetId]) photo.presetId = recipe.presetId;
     photo.intensity = bounded('intensity', automatic ? 0.35 : 0.65, 0.3);
@@ -1904,7 +1940,11 @@
       p.aiLightStrength = current.aiLightStrength;
       p.aiDarkStrength = current.aiDarkStrength;
       p.colorSat = current.colorSat;
-      if (p !== current) p.sceneEdit = null;
+      if (p !== current) {
+        p.sceneEdit = null;
+        p.sceneMode = current.sceneMode;
+        p.useVisionMask = false;
+      }
       p.subjectPop = current.subjectPop;
       p.skyDrama = current.skyDrama;
       p.foregroundAnchor = current.foregroundAnchor;
@@ -1995,6 +2035,8 @@
           intensity2: 0.35,
           aiLightStrength: 1.0,
           sceneEdit: null,
+          sceneMode: null,
+          wildlifeSubject: null,
           aiDarkStrength: 0.0,
           colorSat: 1.0,
       // Tono manual (neutro por defecto: no altera la imagen)
@@ -2171,6 +2213,8 @@
     if (!photo) return;
     photo.eyeStrength = 0;
     photo.eyeRegions = null;
+    photo.sceneMode = null;
+    photo.wildlifeSubject = null;
     photo.useVisionMask = false;
     photo.intensity = 0.0;
     photo.aiLightStrength = 0.0;
@@ -2207,6 +2251,18 @@
 
   function syncEditorialIdeaUI(photo) {
     const active = photo && photo.editorialMode;
+    const naturalWildlife = active === NATURAL_WILDLIFE;
+    aiIdeasCompare?.setAttribute('aria-pressed', String(isComparing));
+    aiIdeasCompare?.classList.toggle('is-active', isComparing);
+    const title = document.getElementById('editorial-strength-title');
+    if (title) title.textContent = naturalWildlife ? 'Intensidad de fauna' : 'Fuerza artística';
+    aiSubjectPick?.classList.toggle('is-hidden', !naturalWildlife);
+    if (!naturalWildlife) setSubjectPicking(false);
+    for (const button of aiSceneButtons) {
+      const selected = photo?.sceneMode === button.dataset.sceneMode;
+      button.classList.toggle('is-active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    }
     editorialStrengthControl.classList.toggle('is-hidden', !active);
     const strength = Math.round(((photo && photo.editorialStrength) || 0) * 100);
     editorialStrengthSlider.value = String(strength);
@@ -2230,6 +2286,8 @@
 
   function activateEditorialIdea(photo, mode) {
     selectAdjustmentLayer(photo);
+    exitCompare();
+    setSubjectPicking(false);
     if (photo.editorialMode === 4 && mode !== 4) photo.fusionMode = 0;
     if (photo.editorialMode !== mode || photo.editorialStrength <= 0) {
       photo.editorialStrength = mode === 4 ? 0.88 : 0.78;
@@ -2267,11 +2325,16 @@
   });
 
   function hideAiIdeasPanel() {
-    pendingAuto = null;
-    if (localBrushPanel === 'ideas') localBrushPanel = null;
+    setSubjectPicking(false);
+    const stoppedLocalBrush = localBrushSession?.panel === 'ideas' && finishLocalBrush();
+    exitCompare();
     if (aiIdeasPanel) aiIdeasPanel.classList.add('is-hidden');
     aiDrawerBtn.setAttribute('aria-expanded', 'false');
     syncPreviewLayout();
+    if (stoppedLocalBrush && photos[activeIndex] === stoppedLocalBrush) {
+      updateHeaderControls();
+      redrawPreview();
+    }
   }
 
   function showAiIdeasPanel(photo, activeId) {
@@ -2279,14 +2342,18 @@
     aiIdeasList.innerHTML = '';
     const items = [];
     const profile = photo.aiProfile;
-    const genre = profile.cloudGenre || profile.genre;
+    const explicit = photo.sceneMode === 'wildlife' || photo.sceneMode === 'street' ? photo.sceneMode : null;
+    const genre = explicit || profile.cloudGenre || profile.genre;
     const localLabel = sceneText('Estimación local', 'Local estimate') + ' · ' + sceneName(genre);
     const waiting = !!photo.sceneRequest;
-    items.push({ kind: 'auto', icon: '✦',
-      title: sceneText('Auto IA', 'Auto AI') + (profile.cloudGenre ? ' · ' + sceneName(genre) : ''),
-      desc: waiting ? sceneText('Analizando sujeto, luz y color…', 'Analyzing subject, light and color…')
-        : profile.cloudAiSummary || photo.sceneError || localLabel });
-    const sugs = profile.suggestions || [];
+    if (!explicit) items.push({ kind: 'auto', icon: '✦',
+      title: sceneText('Auto IA', 'Auto AI') + ' · ' + sceneName(genre),
+      desc: profile.cloudAiSummary || (waiting
+        ? sceneText('Estimación local. Analizando en línea…', 'Local estimate. Analyzing online…')
+        : localLabel) });
+    const sugs = explicit === 'wildlife' ? [] : explicit === 'street'
+      ? window.BlueDotEngine.buildCreativeSuggestions(genre, profile.sceneKey, profile.stats, sceneRecipe(photo, 'street'))
+      : profile.suggestions || [];
     sugs.slice(0, 3).forEach((sug, i) => {
       items.push({
         kind: 'sug', icon: ['◈', '☾', '✧'][i % 3],
@@ -2296,10 +2363,11 @@
       });
     });
     const recommended = { wildlife: 1, sport: 2, landscape: 3 }[genre];
-    const art = [...EDITORIAL_IDEAS].sort((a, b) => Number(b.mode === recommended) - Number(a.mode === recommended));
+    const art = explicit === 'wildlife' ? EDITORIAL_IDEAS.filter(idea => idea.mode === 1)
+      : explicit === 'street' ? [] : [...EDITORIAL_IDEAS].sort((a, b) => Number(b.mode === recommended) - Number(a.mode === recommended));
     art.forEach((idea) => items.push({ ...idea, kind: 'editorial' }));
     items.forEach((item) => {
-      if (item.mode === art[0].mode) {
+      if (art.length && item.mode === art[0].mode) {
         const heading = document.createElement('span');
         heading.className = 'ai-ideas-title';
         heading.textContent = sceneText('Efectos artísticos', 'Artistic effects');
@@ -2307,7 +2375,6 @@
       }
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.disabled = item.kind === 'auto' && waiting && !!pendingAuto;
       btn.className = 'ai-idea-card' + (activeId && item.kind === activeId ? ' is-active' : '');
       if (item.kind === 'editorial') btn.dataset.editorialMode = String(item.mode);
       const icon = document.createElement('span');
@@ -2325,7 +2392,6 @@
       btn.appendChild(icon);
       btn.appendChild(text);
       btn.addEventListener('click', () => {
-        pendingAuto = null;
         if (item.kind === 'editorial') {
           selectEditorialIdea(photo, item.mode);
           return;
@@ -2334,6 +2400,7 @@
           applySmartAutoRecipe();
           return;
         } else {
+          exitCompare();
           photo.sugIndex = item.sugIndex;
           applySuggestion(sugs[item.sugIndex]);
         }
@@ -2351,6 +2418,32 @@
     syncLocalEditorControls(photo);
     syncPreviewLayout();
   }
+
+  function setSubjectPicking(active) {
+    pickingSubject = active;
+    editorScreen.classList.toggle('is-picking-subject', active);
+    aiSubjectPick?.classList.toggle('is-active', active);
+    aiSubjectPick?.setAttribute('aria-pressed', String(active));
+  }
+
+  for (const button of aiSceneButtons) {
+    button.addEventListener('click', () => applySmartAutoRecipe(button.dataset.sceneMode));
+  }
+  aiSubjectPick?.addEventListener('click', () => {
+    const photo = photos[activeIndex];
+    if (photo?.editorialMode !== NATURAL_WILDLIFE) return;
+    exitCompare();
+    setSubjectPicking(!pickingSubject);
+    if (pickingSubject) showToast(sceneText('Toca el interior del animal.', 'Tap inside the animal.'));
+  });
+  aiIdeasCompare?.addEventListener('click', () => {
+    setSubjectPicking(false);
+    if (isComparing) exitCompare();
+    else {
+      enterCompare();
+      gestureMode = 'idle';
+    }
+  });
 
   if (aiIdeasClose) {
     aiIdeasClose.addEventListener('click', () => {
@@ -2420,7 +2513,7 @@
       pick.setAttribute('aria-pressed', String(pickingEyes));
     }
     for (const button of document.querySelectorAll('[data-local-brush]')) {
-      const active = localBrushPanel === button.dataset.localBrush;
+      const active = localBrushSession?.panel === button.dataset.localBrush;
       button.classList.toggle('is-active', active);
       button.setAttribute('aria-pressed', String(active));
     }
@@ -2508,26 +2601,53 @@
       const photo = photos[activeIndex];
       const compositor = window.BlueDotLayers;
       if (!photo || !compositor) return;
-      if (localBrushPanel === panelName) {
-        localBrushPanel = null;
+      if (localBrushSession?.panel === panelName) {
+        finishLocalBrush();
       } else {
+        finishLocalBrush();
+        selectAdjustmentLayer(photo);
         const layers = compositor.ensurePhotoLayers(photo);
         compositor.syncActiveLayerFromPhoto(photo);
-        if (!layers[photo.activeLayerIndex]?.localBrush) {
-          const layer = compositor.createAdjustmentLayer(sceneText('Ajuste local', 'Local adjustment'), photo, true);
+        const origin = layers[photo.activeLayerIndex];
+        let layer = origin.localBrush ? origin
+          : layers.find(item => item.brushOriginId === origin.id && item.brushPanel === panelName && item.visible !== false);
+        if (!layer) {
+          layer = compositor.createAdjustmentLayer(sceneText('Ajuste local', 'Local adjustment'), photo, true);
           layer.localBrush = true;
+          layer.brushOriginId = origin.id;
+          layer.brushPanel = panelName;
           layer.hasMask = true;
           compositor.ensureLayerMaskCanvas(layer);
           layers.push(layer);
-          compositor.loadLayerIntoPhoto(photo, layers.length - 1);
         }
+        compositor.loadLayerIntoPhoto(photo, layers.indexOf(layer));
         pickingEyes = false;
-        localBrushPanel = panelName;
+        setSubjectPicking(false);
+        brushMode = null;
+        eraseBrushActive = false;
+        localBrushSession = { panel: panelName, photo, layerId: layer.id, originId: origin.id };
         showToast(sceneText('Pinta la zona donde quieres aplicar los ajustes de esta capa.', 'Paint where you want this layer’s adjustments to appear.'));
       }
       updateHeaderControls();
       redrawPreview();
     });
+  }
+
+  function finishLocalBrush() {
+    const session = localBrushSession;
+    if (!session) return null;
+    localBrushSession = null;
+    layerMaskTint = 0;
+    if (gestureMode === 'layer-mask') gestureMode = 'idle';
+    const { photo, layerId, originId } = session;
+    const compositor = window.BlueDotLayers;
+    const layers = photo.layers || [];
+    if (compositor && layers[photo.activeLayerIndex]?.id === layerId) {
+      compositor.syncActiveLayerFromPhoto(photo);
+      const originIndex = layers.findIndex(layer => layer.id === originId);
+      if (originIndex !== -1) compositor.loadLayerIntoPhoto(photo, originIndex);
+    }
+    return photo;
   }
 
   for (const [name, panel] of [['ai', aiDrawer], ['style', styleDrawer], ['fx', fxDrawer], ['sharp', sharpDrawer], ['blend', blendDrawer]]) {
@@ -2835,6 +2955,8 @@
     if (!photos[activeIndex] || gestureMode === 'pan' || gestureMode === 'pinch' || gestureMode === 'brush' || gestureMode === 'erase' || gestureMode === 'layer-mask') return;
     gestureMode = 'compare';
     isComparing = true;
+    aiIdeasCompare?.setAttribute('aria-pressed', 'true');
+    aiIdeasCompare?.classList.add('is-active');
     originalBadge.classList.remove('is-hidden');
     aiBadge.classList.add('is-hidden');
     aiSuggestionBar.classList.add('is-hidden');
@@ -2845,6 +2967,8 @@
   function exitCompare() {
     if (!isComparing) return;
     isComparing = false;
+    aiIdeasCompare?.setAttribute('aria-pressed', 'false');
+    aiIdeasCompare?.classList.remove('is-active');
     originalBadge.classList.add('is-hidden');
     updateHeaderControls();
     redrawPreview();
@@ -2863,6 +2987,19 @@
     if (ev.button !== undefined && ev.button !== 0) return;
     const photo = photos[activeIndex];
     if (!photo) return;
+    if (pickingSubject && ev.isPrimary) {
+      const position = clientToFullUV(ev.clientX, ev.clientY);
+      if (!position || position.u < 0 || position.u > 1 || position.v < 0 || position.v > 1 ||
+          photo.editorialMode !== NATURAL_WILDLIFE) return;
+      const point = photo.flipH ? clientToFullUV(position.rect.left + position.rect.right - ev.clientX, ev.clientY) : position;
+      photo.wildlifeSubject = window.BlueDotEngine.chooseWildlifeSubject(photo.aiProfile, currentPhotoView(photo),
+        { x: point.fullU, y: point.fullV });
+      setSubjectPicking(false);
+      pushEditHistory(photo, true);
+      redrawPreview();
+      showToast(sceneText('Sujeto actualizado.', 'Subject updated.'));
+      return;
+    }
     if (openDrawer === 'ai' && pickingEyes && ev.isPrimary) {
       markEye(photo, ev);
       return;
@@ -2897,7 +3034,10 @@
       }
 
       if ((openDrawer === 'layers' && layerMaskBrushActive) ||
-          (localBrushPanel && (localBrushPanel !== 'fx' || activeFxTab !== 'erase'))) {
+          (localBrushSession?.photo === photo &&
+            (localBrushSession.panel === openDrawer ||
+             (localBrushSession.panel === 'ideas' && !aiIdeasPanel.classList.contains('is-hidden'))) &&
+            (localBrushSession.panel !== 'fx' || activeFxTab !== 'erase'))) {
         gestureMode = 'layer-mask';
         lastLayerMaskX = null;
         lastLayerMaskY = null;
@@ -3252,6 +3392,7 @@
         onProgress,
         aiProfile: photo.aiProfile,
         sceneEdit: photo.sceneEdit,
+        wildlifeSubject: photo.wildlifeSubject,
         eyeStrength: photo.eyeStrength,
         eyeRegions: photo.eyeRegions,
         useVisionMask: photo.useVisionMask,
@@ -3484,7 +3625,7 @@
 
   const EDIT_HISTORY_KEYS = [
     'presetId', 'intensity', 'preset2Id', 'intensity2',
-    'aiLightStrength', 'aiDarkStrength', 'colorSat', 'sceneEdit',
+    'aiLightStrength', 'aiDarkStrength', 'colorSat', 'sceneEdit', 'sceneMode', 'wildlifeSubject',
     'subjectPop', 'skyDrama', 'foregroundAnchor', 'ortonGlow', 'radialLight',
     'exposure', 'contrast', 'shadowLift', 'highlightRecover',
     'warmth', 'tint', 'satWarm', 'satCool',
@@ -3664,8 +3805,11 @@
   function resetCurrentPhotoAdjustments() {
     const photo = photos[activeIndex];
     if (!photo) return;
+    finishLocalBrush();
     // Reset = foto intacta: sin estilo (NATURAL), sin IA, nada seleccionado.
     photo.sceneEdit = null;
+    photo.sceneMode = null;
+    photo.wildlifeSubject = null;
     photo.eyeStrength = 0;
     photo.eyeRegions = null;
     photo.useVisionMask = false;
@@ -3784,6 +3928,9 @@
   choosePhotosBtn.addEventListener('click', () => fileInput.click());
   if (photoHomeBtn) {
     photoHomeBtn.addEventListener('click', () => {
+      finishLocalBrush();
+      if (openDrawer) setDrawer(null);
+      hideAiIdeasPanel();
       editorScreen.classList.add('is-hidden');
       welcomeScreen.classList.remove('is-hidden');
       if (engine && typeof engine.releasePreviewResources === 'function') {
@@ -3948,11 +4095,14 @@
   fxModeStrip.addEventListener('click', (e) => {
     const chip = e.target.closest('.fx-chip');
     if (!chip) return;
-    activeFxTab = chip.dataset.fx || 'glow';
-    if (activeFxTab === 'erase') {
-      eraseBrushActive = true;
+    const next = chip.dataset.fx || 'glow';
+    if (activeFxTab !== next) {
+      eraseBrushActive = false;
+      if (localBrushSession?.panel === 'fx') finishLocalBrush();
     }
+    activeFxTab = next;
     updateHeaderControls();
+    redrawPreview();
   });
 
   fxAiBtn.addEventListener('click', applyNextAiCreativeIdea);
@@ -3996,6 +4146,7 @@
   });
 
   erasePaintBtn.addEventListener('click', () => {
+    finishLocalBrush();
     eraseBrushActive = !eraseBrushActive;
     updateHeaderControls();
   });
@@ -4099,10 +4250,12 @@
 
   // Sharpness & Noise drawer controls
   brushPaintBtn.addEventListener('click', () => {
+    finishLocalBrush();
     brushMode = brushMode === 'paint' ? null : 'paint';
     updateHeaderControls();
   });
   brushEraseBtn.addEventListener('click', () => {
+    finishLocalBrush();
     brushMode = brushMode === 'erase' ? null : 'erase';
     updateHeaderControls();
   });

@@ -30,6 +30,8 @@
     '✦ Ideas IA para tu foto': '✦ AI ideas for your photo', 'Ajustes IA': 'AI settings', 'Compartir ↗': 'Share ↗',
     'JPEG original': 'Original JPEG', 'Exportar JPEG original': 'Export original JPEG',
     'Fuerza artística': 'Creative strength',
+    'Tipo de edición': 'Edit type', 'Fauna': 'Wildlife', 'Calle': 'Street', 'Antes': 'Before',
+    'Intensidad de fauna': 'Wildlife strength', 'Corregir sujeto': 'Correct subject',
     'Sugerir con IA': 'Suggest with AI', 'Segundo estilo': 'Second look',
     'Intensidad de mezcla': 'Mix strength', 'Exportar vídeo': 'Export video',
     'Vídeo listo': 'Video ready', 'Toca para compartir o guardar.': 'Tap to share or save.',

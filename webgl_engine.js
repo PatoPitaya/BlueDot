@@ -821,7 +821,7 @@
     uniform sampler2D u_image2;
     uniform float u_fusionMode;
     uniform sampler2D u_editorialMask;
-    uniform vec2 u_subjectLighting;
+    uniform vec4 u_subjectLighting; // lift, highlight recovery, measured noise, automatic denoise
     uniform vec4 u_eyeEditLeft;
     uniform vec4 u_eyeEditRight;
     uniform float u_eyeStrength;
@@ -1381,12 +1381,33 @@
 
     vec3 lightDetectedSubject(vec3 col);
 
+    vec3 gradeNaturalWildlife(vec3 color, vec3 original, vec2 uv, float subject) {
+      const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
+      float lum = dot(original, luma);
+      float mid = smoothstep(0.055, 0.21, lum) * (1.0 - smoothstep(0.65, 0.95, lum));
+      vec2 px = vec2(clamp(min(u_fullImageSize.x, u_fullImageSize.y) * 0.001, 1.0, 3.0)) / u_tileSize;
+      vec3 nearby = texture2D(u_image, clamp(uv + vec2(px.x, 0.0), 0.0, 1.0)).rgb
+                  + texture2D(u_image, clamp(uv - vec2(px.x, 0.0), 0.0, 1.0)).rgb
+                  + texture2D(u_image, clamp(uv + vec2(0.0, px.y), 0.0, 1.0)).rgb
+                  + texture2D(u_image, clamp(uv - vec2(0.0, px.y), 0.0, 1.0)).rgb;
+      float detail = dot(original - nearby * 0.25, luma);
+      float threshold = mix(0.006, 0.023, u_subjectLighting.z);
+      float textureDetail = sign(detail) * max(0.0, abs(detail) - threshold)
+                          * (1.0 - smoothstep(0.045, 0.15, abs(detail)));
+      vec3 foreground = lightDetectedSubject(color) + textureDetail * mid * (0.50 - 0.25 * u_subjectLighting.z);
+      vec3 background = color * (1.0 - 0.11 * smoothstep(0.10, 0.58, lum));
+      return clamp(mix(background, foreground, subject), 0.0, 1.0);
+    }
+
     vec3 applyEditorialGrade(vec3 col, vec3 orig, vec2 uv, vec2 fullUV) {
       float style = u_editorial.x;
       float strength = u_editorial.y;
       const vec3 luma = vec3(0.2126, 0.7152, 0.0722);
       float lum = dot(col, luma);
       float subject = texture2D(u_editorialMask, fullUV).r;
+      if (style > 4.5) {
+        return mix(col, gradeNaturalWildlife(col, orig, uv, subject), strength);
+      }
 
       if (style < 1.5) {
         float side = mix(fullUV.x, 1.0 - fullUV.x, u_editorial.z);
@@ -1451,7 +1472,7 @@
       vec3 col2 = texture2D(u_image2, imgUV).rgb;
       float amt = clamp(u_fusionAmount, 0.0, 1.0);
 
-      if (u_editorial.x > 3.5) {
+      if (u_editorial.x > 3.5 && u_editorial.x < 4.5) {
         float shape = smoothstep(0.11, 0.82, texture2D(u_editorialMask, fullUV).r);
         float l2 = dot(col2, vec3(0.2126, 0.7152, 0.0722));
         vec3 warm = mix(col2 * vec3(1.10, 0.94, 0.74), col2, smoothstep(0.55, 0.95, l2) * 0.65);
@@ -1533,7 +1554,7 @@
 
     vec3 lightDetectedSubject(vec3 col) {
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      float lift = u_subjectLighting.x * smoothstep(0.035, 0.18, lum) * (1.0 - smoothstep(0.26, 0.80, lum));
+      float lift = u_subjectLighting.x * smoothstep(0.025, 0.14, lum) * (1.0 - smoothstep(0.25, 0.78, lum));
       float recover = u_subjectLighting.y * smoothstep(0.64, 0.98, lum);
       return col * (1.0 + lift - recover);
     }
@@ -1947,8 +1968,14 @@
         base = applyImageFusion(base, imgUV, fullUV);
       }
 
-      if (u_aiDenoise > 0.01) {
-        base = applySmartDenoise(base, imgUV, u_aiDenoise);
+      float denoise = u_aiDenoise;
+      if (u_editorial.x > 4.5 && u_editorial.y > 0.005) {
+        float subject = texture2D(u_editorialMask, fullUV).r;
+        float regional = u_subjectLighting.w * mix(1.0, 0.34, subject);
+        denoise = mix(denoise, regional, u_editorial.y);
+      }
+      if (denoise > 0.01) {
+        base = applySmartDenoise(base, imgUV, denoise);
       }
 
       // Combinable IA Luz + IA Dark passes
@@ -2036,7 +2063,7 @@
       if (u_radialLight > 0.005) {
         graded = applyRadialLight(graded, fullUV, clamp(u_radialLight, 0.0, 1.0));
       }
-      if (u_editorial.x > 0.5 && u_editorial.x < 3.5 && u_editorial.y > 0.005) {
+      if (u_editorial.x > 0.5 && (u_editorial.x < 3.5 || u_editorial.x > 4.5) && u_editorial.y > 0.005) {
         graded = applyEditorialGrade(graded, orig, imgUV, fullUV);
       }
       if (u_eyeStrength > 0.005) graded = enhanceEyes(graded, orig, imgUV, fullUV);
@@ -2488,13 +2515,15 @@
   }
 
   function buildEditorialMask(rgba, width, height, subject) {
-    const scale = Math.min(1, 72 / Math.max(width, height));
+    const scale = Math.min(1, 192 / Math.max(width, height));
     const w = Math.max(8, Math.round(width * scale));
     const h = Math.max(8, Math.round(height * scale));
     const size = w * h;
     const image = new Uint8Array(size * 3);
     const foreground = new Float32Array(size).fill(Infinity);
     const background = new Float32Array(size).fill(Infinity);
+    const edgeX = new Float32Array(size);
+    const edgeY = new Float32Array(size);
     const face = subject.portraitMode > 0;
     const cx = clamp(subject.subjectX, 0.01, 0.99);
     const cy = clamp(subject.subjectY + (face ? 0.08 : 0), 0.01, 0.99);
@@ -2512,7 +2541,7 @@
         image[i * 3 + 1] = rgba[src + 1];
         image[i * 3 + 2] = rgba[src + 2];
         const distance = Math.hypot((u - cx) / rx, (v - cy) / ry);
-        if (distance < 0.30) foreground[i] = 0;
+        if (distance < (subject.narrowSeed ? 0.13 : 0.27)) foreground[i] = 0;
         if (distance > 1.28) background[i] = 0;
         if (v < 0.33) {
           const light = 0.2126 * rgba[src] + 0.7152 * rgba[src + 1] + 0.0722 * rgba[src + 2];
@@ -2524,12 +2553,19 @@
 
     foreground[Math.floor(cy * h) * w + Math.floor(cx * w)] = 0;
 
-    // Let each seed spread through similar colors. Strong color edges slow the spread.
-    function relax(i, neighbor) {
+    // Let seeds spread through similar colors while preserving strong boundaries.
+    function edgeCost(i, neighbor) {
       const a = i * 3;
       const b = neighbor * 3;
-      const step = 1 + (Math.abs(image[a] - image[b]) + Math.abs(image[a + 1] - image[b + 1]) +
-        Math.abs(image[a + 2] - image[b + 2])) * 0.095;
+      const difference = Math.abs(image[a] - image[b]) + Math.abs(image[a + 1] - image[b + 1]) +
+        Math.abs(image[a + 2] - image[b + 2]);
+      return 1 + difference * 0.085 + difference * difference * 0.0012;
+    }
+    for (let i = 0; i < size; i++) {
+      if (i % w > 0) edgeX[i] = edgeCost(i, i - 1);
+      if (i >= w) edgeY[i] = edgeCost(i, i - w);
+    }
+    function relax(i, neighbor, step) {
       foreground[i] = Math.min(foreground[i], foreground[neighbor] + step);
       background[i] = Math.min(background[i], background[neighbor] + step);
     }
@@ -2537,15 +2573,15 @@
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
           const i = y * w + x;
-          if (x > 0) relax(i, i - 1);
-          if (y > 0) relax(i, i - w);
+          if (x > 0) relax(i, i - 1, edgeX[i]);
+          if (y > 0) relax(i, i - w, edgeY[i]);
         }
       }
       for (let y = h - 1; y >= 0; y--) {
         for (let x = w - 1; x >= 0; x--) {
           const i = y * w + x;
-          if (x < w - 1) relax(i, i + 1);
-          if (y < h - 1) relax(i, i + w);
+          if (x < w - 1) relax(i, i + 1, edgeX[i + 1]);
+          if (y < h - 1) relax(i, i + w, edgeY[i + w]);
         }
       }
     }
@@ -2555,7 +2591,7 @@
     let subjectLuma = 0, subjectBright = 0, weight = 0;
     for (let i = 0; i < size; i++) {
       const similarity = background[i] / Math.max(1, foreground[i] + background[i]);
-      const t = clamp((similarity - 0.24) / 0.52, 0, 1);
+      const t = clamp((similarity - 0.33) / 0.37, 0, 1);
       pixels[i] = Math.round(t * t * (3 - 2 * t) * 255);
       for (let c = 0; c < 3; c++) sample[i * 4 + c] = image[i * 3 + c];
       sample[i * 4 + 3] = 255;
@@ -2567,7 +2603,7 @@
     }
     const average = subjectLuma / Math.max(weight, 0.001);
     return { width: w, height: h, pixels, sample, lightSide: rightLight > leftLight * 1.03 ? 1 : 0,
-      lift: clamp((0.58 - average) * 0.83, 0, 0.37),
+      lift: clamp((0.52 - average) * 0.9, 0, 0.37),
       recovery: clamp(subjectBright / Math.max(weight, 0.001) * 0.24, 0, 0.15) };
   }
 
@@ -2585,18 +2621,101 @@
       .map(e => [e.x, e.y, clamp(e.width * 0.60, 0.003, 0.085), clamp(e.height * 0.68, 0.003, 0.085)]);
   }
 
+  const wildlifeMasks = new WeakMap();
+  const defaultWildlifeSubjects = new WeakMap();
+
+  function chooseWildlifeSubject(profile, view, point = null) {
+    const { width, height, sample } = profile.editorialMask;
+    const { left = 0, top = 0, right = 1, bottom = 1 } = view || {};
+    const spanX = right - left, spanY = bottom - top;
+    const pixel = (u, v) => (Math.min(height - 1, Math.max(0, Math.floor(v * height))) * width +
+      Math.min(width - 1, Math.max(0, Math.floor(u * width)))) * 4;
+    const delta = (a, b) => (Math.abs(sample[a] - sample[b]) + Math.abs(sample[a + 1] - sample[b + 1]) +
+      Math.abs(sample[a + 2] - sample[b + 2])) / 765;
+    const edge = [];
+    for (let i = 0; i <= 8; i++) {
+      const f = i / 8;
+      edge.push(pixel(left + f * spanX, top), pixel(left + f * spanX, bottom),
+        pixel(left, top + f * spanY), pixel(right, top + f * spanY));
+    }
+    const stepX = 3 / width, stepY = 3 / height;
+    let subjectX = point?.x ?? (left + right) / 2;
+    let subjectY = point?.y ?? (top + bottom) / 2;
+    if (!point) {
+      let highest = -1;
+      for (let j = 1; j <= 13; j++) {
+        for (let i = 1; i <= 13; i++) {
+          const x = left + spanX * i / 14, y = top + spanY * j / 14;
+          const p = pixel(x, y);
+          let distinct = 1;
+          for (const border of edge) distinct = Math.min(distinct, delta(p, border));
+          const texture = (delta(pixel(x - stepX, y), pixel(x + stepX, y)) +
+            delta(pixel(x, y - stepY), pixel(x, y + stepY))) * 0.5;
+          // Favor texture separated from perimeter colors, but avoid seeding across a sharp edge.
+          const centerBias = 1 - 0.85 * Math.hypot(i / 14 - 0.5, j / 14 - 0.5);
+          const score = (distinct + Math.min(texture, 0.12) * 0.28) * centerBias
+            - Math.max(0, texture - 0.16) * 0.3;
+          if (score > highest) {
+            highest = score;
+            subjectX = x;
+            subjectY = y;
+          }
+        }
+      }
+    }
+    return { subjectX, subjectY,
+      subjectWidth: clamp(spanX * 0.59, 0.08, 0.72),
+      subjectHeight: clamp(spanY * 0.71, 0.10, 0.85), narrowSeed: true };
+  }
+
+  function maskForWildlifeSelection(profile, selection) {
+    let cached = wildlifeMasks.get(selection);
+    if (cached?.profile === profile) return cached.mask;
+    const { sample, width, height } = profile.editorialMask;
+    const mask = buildEditorialMask(sample, width, height, selection);
+    wildlifeMasks.set(selection, { profile, mask });
+    return mask;
+  }
+
+  function detectedWildlifeEyes(profile, mask, useVision) {
+    const regions = useVision ? profile.visionEyes : profile.portraitMode === 2
+      ? [profile.eyeLeft, profile.eyeRight].map(([x, y]) =>
+        [x, y, profile.faceRect[2] * 0.18, profile.faceRect[3] * 0.13]) : null;
+    return (regions || []).filter(([x, y]) => {
+      const ix = Math.min(mask.width - 1, Math.floor(x * mask.width));
+      const iy = Math.min(mask.height - 1, Math.floor(y * mask.height));
+      return mask.pixels[iy * mask.width + ix] > 170;
+    });
+  }
+
   function applyEditorialUniforms(pipe, opts) {
     const p = opts.aiProfile;
-    const mask = (opts.useVisionMask || opts.sceneEdit?.useVisionMask) && p?.visionMask || p?.editorialMask;
     const mode = opts.editorialMode || 0;
+    const wildlife = mode === 5;
+    const useVision = !!((opts.useVisionMask || opts.sceneEdit?.useVisionMask) && p?.visionMask);
+    let selection = wildlife ? opts.wildlifeSubject || opts.sceneEdit?.subjectSelection : null;
+    if (wildlife && !selection && !useVision && p?.editorialMask?.sample && p.genre !== 'wildlife') {
+      selection = defaultWildlifeSubjects.get(p);
+      if (!selection) {
+        selection = chooseWildlifeSubject(p);
+        defaultWildlifeSubjects.set(p, selection);
+      }
+    }
+    const mask = p?.editorialMask && selection ? maskForWildlifeSelection(p, selection)
+      : (useVision ? p.visionMask : p?.editorialMask);
     const gl = pipe.gl;
     const maskedPop = !!mask && !!opts.sceneEdit && opts.subjectPop > 0.005;
-    gl.uniform2f(pipe.uniforms.subjectLighting, mask && (maskedPop || mode === 1) ? mask.lift : -1,
-      mask ? mask.recovery : 0);
-    const eyes = opts.eyeRegions || [];
+    const autoDenoise = p?.autoDenoise || 0;
+    const editedDenoise = Number.isFinite(opts.denoise) && Math.abs(opts.denoise - autoDenoise) > 0.006;
+    const wildlifeDenoise = editedDenoise ? opts.denoise : Math.min(0.65, autoDenoise * 1.20);
+    gl.uniform4f(pipe.uniforms.subjectLighting, mask && (maskedPop || mode === 1 || wildlife) ? mask.lift : -1,
+      mask?.recovery || 0, p?.noiseScore || 0, clamp(wildlifeDenoise, 0, 1));
+    const automaticEyes = wildlife && !opts.eyeRegions && mask;
+    const eyes = opts.eyeRegions || (automaticEyes ? detectedWildlifeEyes(p, mask, useVision) : []);
+    const eyeStrength = automaticEyes ? (opts.editorialStrength || 0) * 0.38 : opts.eyeStrength || 0;
     gl.uniform4fv(pipe.uniforms.eyeEditLeft, eyes[0] || [0, 0, 0, 0]);
     gl.uniform4fv(pipe.uniforms.eyeEditRight, eyes[1] || [0, 0, 0, 0]);
-    gl.uniform1f(pipe.uniforms.eyeStrength, eyes.length ? clamp(opts.eyeStrength || 0, 0, 1) : 0);
+    gl.uniform1f(pipe.uniforms.eyeStrength, eyes.length ? clamp(eyeStrength, 0, 1) : 0);
     gl.uniform4f(pipe.uniforms.editorial, mask ? mode : 0, clamp(opts.editorialStrength || 0, 0, 1),
       mask ? mask.lightSide : 0, opts.fxMotionAngle || 0);
     if (!mask || (!mode && !maskedPop) || pipe.lastEditorialMask === mask) return;
@@ -2837,17 +2956,58 @@
 
       const rx = Math.max(bestFace.w * 0.58, 0.08);
       const ry = Math.max(bestFace.h * 0.60, 0.10);
-      return {
-        genre: 'portrait',
-        genreLabel: 'Retrato',
-        portraitMode: 1,
-        faceRect: [bestFace.cx, bestFace.cy, rx, ry],
-        eyeLeft: eyeL,
-        eyeRight: eyeR,
-        mouthRect: [mouthX, mouthY, rx * 0.32, ry * 0.14],
-        subjectX: (eyeL[0] + eyeR[0]) * 0.5,
-        subjectY: (eyeL[1] + eyeR[1]) * 0.5
-      };
+      const eyeDistance = (eyeR[0] - eyeL[0]) / bestFace.w;
+      const eyeMidY = (eyeL[1] + eyeR[1]) * 0.5;
+      const eyeMidX = (eyeL[0] + eyeR[0]) * 0.5;
+      const mouthDrop = (mouthY - eyeMidY) / bestFace.h;
+      const faceShape = bestFace.w * aw / (bestFace.h * ah);
+      function averageRedness(cx, cy, dx, dy) {
+        let total = 0, count = 0;
+        const x0 = Math.max(px0, Math.floor(cx - dx)), x1 = Math.min(px1, Math.ceil(cx + dx));
+        const y0 = Math.max(py0, Math.floor(cy - dy)), y1 = Math.min(py1, Math.ceil(cy + dy));
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            const p = (y * aw + x) * 4;
+            total += (imgData[p] - imgData[p + 1]) / 255;
+            count++;
+          }
+        }
+        return total / Math.max(1, count);
+      }
+      const lipColor = averageRedness(mouthX * aw, mouthY * ah, pw * 0.09, ph * 0.026);
+      const cheekColor = (averageRedness(px0 + pw * 0.23, py0 + ph * 0.57, pw * 0.11, ph * 0.095) +
+        averageRedness(px0 + pw * 0.77, py0 + ph * 0.57, pw * 0.11, ph * 0.095)) * 0.5;
+      let cheekTexture = 0, cheekSamples = 0;
+      for (let y = py0 + Math.round(ph * 0.47); y < py0 + ph * 0.67; y++) {
+        for (let x = px0 + Math.round(pw * 0.16); x < px0 + pw * 0.84; x++) {
+          const rel = (x - px0) / pw;
+          if (rel > 0.34 && rel < 0.66) continue;
+          cheekTexture += Math.min(0.20, edgeMap[y * aw + x]);
+          cheekSamples++;
+        }
+      }
+      const smoothCheeks = cheekTexture / Math.max(1, cheekSamples) < 0.09;
+      // Tan fur and wood often pass the skin color test. Require plausible eye and mouth geometry.
+      if (eyeDistance >= 0.24 && eyeDistance <= 0.66 &&
+          Math.abs(eyeL[1] - eyeR[1]) <= bestFace.h * 0.14 &&
+          Math.abs(mouthX - eyeMidX) <= bestFace.w * 0.16 &&
+          mouthDrop >= 0.23 && mouthDrop <= 0.47 &&
+          faceShape >= 0.48 && faceShape <= 1.55 && bestLipScore > 0.16 && smoothCheeks &&
+          lipColor - cheekColor > 0.023) {
+        return {
+          genre: 'portrait',
+          genreLabel: 'Retrato',
+          portraitMode: 1,
+          faceRect: [bestFace.cx, bestFace.cy, rx, ry],
+          eyeLeft: eyeL,
+          eyeRight: eyeR,
+          mouthRect: [mouthX, mouthY, rx * 0.32, ry * 0.14],
+          subjectX: eyeMidX,
+          subjectY: eyeMidY
+        };
+      }
+      bestFace = null;
+      bestFaceArea = 0;
     }
 
     // 2. Saliency & Foreground/Background Structure
@@ -3007,7 +3167,7 @@
     }
 
     // Sport: high dynamic edge energy + vivid action colors (jerseys/courts/motorsport/floodlights)
-    if (vividFrac >= 0.13 && meanEdge >= 0.090 && !stats.isNight) {
+    if (vividFrac >= 0.13 && meanEdge >= 0.090 && lowerNatureFrac < 0.40 && !stats.isNight) {
       return {
         genre: 'sport',
         genreLabel: 'Sport',
@@ -4778,6 +4938,8 @@
 
   BlueDotEngine.buildSmartAutoRecipe = buildSmartAutoRecipe;
   BlueDotEngine.refineSubjectFromVision = refineSubjectFromVision;
+  BlueDotEngine.chooseWildlifeSubject = chooseWildlifeSubject;
+  BlueDotEngine.buildCreativeSuggestions = buildCreativeSuggestions;
   BlueDotEngine.computeTransformState = computeTransformState;
   BlueDotEngine.computeCropRect = computeCropRect;
   BlueDotEngine.computeSmartOffsetForCrop = computeSmartOffsetForCrop;

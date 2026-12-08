@@ -2991,6 +2991,22 @@ body {
   flex: 0 0 auto;
 }
 
+.ai-scene-modes,
+.ai-detail-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-scene-modes .pill-btn,
+.ai-detail-controls .slider-item {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.ai-detail-controls .pill-btn { flex: 0 0 auto; }
+#editor-screen.is-picking-subject .preview-wrapper { cursor: crosshair; }
+
 .ai-ideas-share {
   flex: 1 1 auto;
   height: 36px;
