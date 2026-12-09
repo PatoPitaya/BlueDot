@@ -5,6 +5,7 @@
   const COPY = {
     'Tu historia en un instante.': 'Your story, in an instant.',
     'Foto': 'Photo', 'Vídeo': 'Video', 'Desde cámara': 'From camera',
+    'Película': 'Film', 'PELÍCULA': 'FILM', 'Mate': 'Matte', 'MATE': 'MATTE',
     'Cambiar carpeta': 'Change folder', 'Conectar cámara': 'Connect camera', 'Permitir carpeta': 'Allow folder',
     'Selecciona la carpeta de Transfer & Tagging para importar las fotos nuevas, incluso dentro de subcarpetas.': 'Select the Transfer & Tagging folder to import new photos, including those in subfolders.',
     'La selección automática de carpetas requiere Chrome/Chromium compatible.': 'Automatic folder monitoring requires a compatible Chrome/Chromium browser.',

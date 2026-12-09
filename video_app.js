@@ -8,7 +8,7 @@
   'use strict';
 
   const PRESETS = window.VIDEO_PRESETS || [];
-  const DEFAULT_PRESET_ID = 'tide-matte';
+  const DEFAULT_PRESET_ID = 'natural';
 
   const PROFILES = [
     { id: 'auto',  label: 'Auto / PP Off', short: 'AUTO' },
@@ -296,7 +296,7 @@
       ready: false,
       width: 0,
       height: 0,
-      presetId: defPreset ? defPreset.id : 'tide-matte',
+      presetId: defPreset?.id || DEFAULT_PRESET_ID,
       profileIdx: 0,
       formatIdx: 0,
       speedIdx: 0,
@@ -506,7 +506,7 @@
     const fmt = FORMATS[clip.formatIdx] || FORMATS[0];
     const spd = SPEEDS[clip.speedIdx] || SPEEDS[0];
 
-    videoPresetReadout.textContent = (preset.name || 'FILM').toUpperCase();
+    videoPresetReadout.textContent = (clip.intensity > 0 ? preset.name : 'Natural').toUpperCase();
     if (clips.length > 1) {
       videoCounter.textContent = `${activeClipIdx + 1} / ${clips.length}`;
       videoCounter.classList.remove('is-hidden');
@@ -1144,8 +1144,10 @@
 
   function applyVideoCloudIdea(clip, idea, index) {
     if (!clip || !idea) return;
-    if (presetById[idea.presetId]) clip.presetId = idea.presetId;
-    clip.intensity = Math.min(0.65, boundedIdeaValue(idea, 'intensity', 0.4));
+    if (!(clip.intensity > 0 && window.BlueDotEngine?.quickLooks?.some((look) => look.id === clip.presetId))) {
+      if (presetById[idea.presetId]) clip.presetId = idea.presetId;
+      clip.intensity = Math.min(0.65, boundedIdeaValue(idea, 'intensity', 0.4));
+    }
     clip.subjectPop = Math.min(0.25, boundedIdeaValue(idea, 'subjectPop', 0));
     clip.skyDrama = Math.min(0.23, boundedIdeaValue(idea, 'skyDrama', 0));
     clip.ortonGlow = 0;

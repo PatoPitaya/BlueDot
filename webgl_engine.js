@@ -15,7 +15,19 @@
   const ATLAS_TILES = 8;
   const ATLAS_DIM = LUT_SIZE * ATLAS_TILES; // 512
 
+  const QUICK_LOOKS = [
+    { id: 'natural', name: 'Natural', shortName: 'Natural', slug: 'Natural', color: '#A3AAA1', grain: 0, halation: 0 },
+    { id: 'film', name: 'Película', shortName: 'Película', slug: 'Film', color: '#698B80', grain: 0, halation: 0 },
+    { id: 'matte', name: 'Mate', shortName: 'Mate', slug: 'Matte', color: '#AF9881', grain: 0, halation: 0 }
+  ];
+  const QUICK_LOOK_TONES = {
+    natural: { contrast: 0.06, saturation: 1.015, toe: 0 },
+    film: { contrast: 0.26, saturation: 0.92, toe: 0.005 },
+    matte: { contrast: -0.22, saturation: 0.83, toe: 0.031 }
+  };
+
   const FILM_PRESETS = [
+    ...QUICK_LOOKS,
     {
       id: 'classic-chrome',
       name: 'Classic Chrome',
@@ -198,6 +210,9 @@
 
   // BlueDot v13 automatic "clarity + highlight roll-off" per stock.
   const V13_LOOKS = {
+    natural:          { clarity: 0, rolloff: 0 },
+    film:             { clarity: 0, rolloff: 0 },
+    matte:            { clarity: 0, rolloff: 0 },
     'classic-chrome': { clarity: 0.27, rolloff: 0.62 },
     'classic-neg':    { clarity: 0.30, rolloff: 0.66 },
     'velvia':         { clarity: 0.35, rolloff: 0.72 },
@@ -323,6 +338,18 @@
   }
 
   function evaluateFilmColor(presetId, ir, ig, ib) {
+    const tone = QUICK_LOOK_TONES[presetId];
+    if (tone) {
+      rgbToHsl(ir, ig, ib);
+      const { contrast, saturation, toe } = tone;
+      const green = presetId === 'film' ? hueWeight(_h, 115, 64) : 0;
+      const blue = presetId === 'film' ? hueWeight(_h, 218, 68) : 0;
+      const mid = 4 * _l * (1 - _l);
+      const lightness = _l + contrast * mid * (_l - 0.5) + toe * (1 - _l) ** 3;
+      hslToRgb(_h + mid * (green * 6 - blue * 6),
+        _s * (1 + mid * (saturation - 1 + green * 0.17 + blue * 0.14)), lightness);
+      return;
+    }
     let r = ir;
     let g = ig;
     let b = ib;
@@ -900,8 +927,10 @@
         vec3 lin = pow(c, vec3(1.85));
         float gain = pow(2.0, u_aiExposure);
         float lumLin = dot(lin, vec3(0.2126, 0.7152, 0.0722));
-        float protect = u_aiExposure > 0.0 ? (1.0 - smoothstep(0.45, 0.95, lumLin) * 0.78) : 1.0;
-        vec3 boosted = lin * mix(1.0, gain, protect);
+        float peak = max(lin.r, max(lin.g, lin.b));
+        float protect = 1.0 - smoothstep(0.45, 0.95, max(lumLin, peak * 0.90)) * 0.78;
+        float exposureGain = u_aiExposure > 0.0 ? min(mix(1.0, gain, protect), 1.0 / max(peak, 0.001)) : gain;
+        vec3 boosted = lin * exposureGain;
         c = clamp(pow(boosted, vec3(1.0 / 1.85)), 0.0, 1.0);
       }
 
@@ -912,7 +941,8 @@
         float refLuma = mix(luma, localLuma, 0.52);
         float shadowBand = 1.0 - smoothstep(0.03, 0.56, refLuma);
         float noiseFloorGuard = smoothstep(0.004, 0.034, max(luma, localLuma * 0.65));
-        float liftStrength = u_aiShadowLift * shadowBand * noiseFloorGuard;
+        float peak = max(c.r, max(c.g, c.b));
+        float liftStrength = u_aiShadowLift * shadowBand * noiseFloorGuard * (1.0 - smoothstep(0.68, 0.99, peak));
 
         float targetLuma = luma + liftStrength * (0.26 * (1.0 - luma)) * (0.38 + 0.62 * smoothstep(0.01, 0.28, luma));
         float ratio = targetLuma / max(luma, 0.0015);
@@ -2283,8 +2313,7 @@
 
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     const lutTextures = {};
-    for (let i = 0; i < FILM_PRESETS.length; i++) {
-      const id = FILM_PRESETS[i].id;
+    for (const [id, lutData] of Object.entries(lutDataMap)) {
       const tex = gl.createTexture();
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -2301,7 +2330,7 @@
         0,
         gl.RGBA,
         gl.UNSIGNED_BYTE,
-        lutDataMap[id]
+        lutData
       );
       lutTextures[id] = tex;
     }
@@ -3224,7 +3253,7 @@
     const focal = vision ? vision.hasSubject === true : pop > 0;
     const sky = vision ? vision.hasSky === true : genre === 'landscape';
     const clean = 1 - noiseScore * 0.45;
-    const light = 0.22 + shadows * 0.26 + highlights * 0.09 + (sceneKey === 'flat' ? 0.12 : 0);
+    const light = 0.17 + shadows * 0.26 + highlights * 0.15 + (sceneKey === 'flat' ? 0.08 : 0);
     const vivid = clamp((chroma - 0.16) * 3, 0, 1);
     return {
       title: idea?.title, rationale: idea?.rationale,
@@ -3240,7 +3269,7 @@
         useVisionMask: vision?.hasSubject === true,
         x: focal && Number.isFinite(vision?.focusX) ? clamp(vision.focusX, 0, 1) : null,
         y: focal && Number.isFinite(vision?.focusY) ? clamp(vision.focusY, 0, 1) : null,
-        shadowGain: value('shadowGain', night ? 0.62 : 0.85 + shadows * 0.3, 0, 1.35) * clean,
+        shadowGain: value('shadowGain', night ? 0.42 : 0.85 + shadows * 0.3, 0, 1.35) * clean,
         highlightGain: value('highlightGain', 0.84 + highlights * 0.4, 0, 1.35),
         detailGain: value('detailGain', detail, 0, genre === 'portrait' ? 0.8 : 1.35) * clean * (1 - harsh * 0.2)
       }
@@ -3258,6 +3287,7 @@
     return { ...p, subjectX: x, subjectY: y, portraitMode: sameFace ? p.portraitMode : 0,
       shadowLift: Math.min(0.85, p.shadowLift * edit.shadowGain),
       highlightRec: Math.min(0.75, p.highlightRec * edit.highlightGain),
+      autoSharp: p.autoSharp * Math.min(0.55, edit.detailGain * 0.50),
       localContrast: Math.min(0.18, p.localContrast * edit.detailGain) };
   }
 
@@ -4266,9 +4296,11 @@
       if (opts.flipH) outCtx.setTransform(-1, 0, 0, 1, outW, 0);
 
       const glCanvas = document.createElement('canvas');
+      const exportLuts = { [preset.id]: this.lutDataMap[preset.id] };
+      if (preset2) exportLuts[preset2.id] = this.lutDataMap[preset2.id];
       let exportPipe;
       try {
-        exportPipe = createGLPipeline(glCanvas, this.lutDataMap, true);
+        exportPipe = createGLPipeline(glCanvas, exportLuts, true);
       } catch (e) {
         outputCanvas.width = 0;
         outputCanvas.height = 0;
@@ -4490,9 +4522,7 @@
         gl.deleteTexture(exportPipe.maskTexture);
         gl.deleteTexture(exportPipe.image2Texture);
         gl.deleteTexture(exportPipe.editorialTexture);
-        for (let i = 0; i < FILM_PRESETS.length; i++) {
-          gl.deleteTexture(exportPipe.lutTextures[FILM_PRESETS[i].id]);
-        }
+        for (const texture of Object.values(exportPipe.lutTextures)) gl.deleteTexture(texture);
         gl.deleteBuffer(exportPipe.posBuffer);
         gl.deleteProgram(exportPipe.program);
         const loseCtx = gl.getExtension('WEBGL_lose_context');
@@ -4946,6 +4976,7 @@
   BlueDotEngine.computeSocialDimensions = computeSocialDimensions;
   BlueDotEngine.resampleCanvasHighQuality = resampleCanvasHighQuality;
   BlueDotEngine.generateLUTData = generateLUTData;
+  BlueDotEngine.quickLooks = QUICK_LOOKS;
   BlueDotEngine.finalizeCanvasBlob = finalizeSocialCanvasExport;
   BlueDotEngine.formatExifMetadata = formatExifMetadata;
   BlueDotEngine.renderEditorialStampPreview = renderEditorialStampPreview;

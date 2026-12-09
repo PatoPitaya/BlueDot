@@ -115,7 +115,7 @@ def check_assets() -> list[str]:
         fail("sw.js asset list", "empty")
     missing = []
     for asset in assets:
-        rel = asset[2:] if asset.startswith("./") else asset
+        rel = asset.removeprefix("./").partition("?")[0]
         if not (ROOT / rel).is_file():
             missing.append(asset)
     if missing:
@@ -355,15 +355,15 @@ def check_editor_ui() -> None:
     console = re.search(r'<section id="quick-controls" class="tool-rail".*?</section>', html, re.S)
     if console:
         block = console.group(0)
-        if block.count('class="pill-btn quick-tool') == 8:
+        if block.count('class="pill-btn quick-tool') == 9:
             ok("tool rail shows editing tools plus Manual mode")
         else:
             fail("tool rail tiles", str(block.count('class="pill-btn quick-tool')))
     else:
         fail("tool rail markup")
 
-    if (console and console.group(0).count('aria-expanded="false"') == 8
-            and console.group(0).count('aria-controls=') == 7
+    if (console and console.group(0).count('aria-expanded="false"') == 9
+            and console.group(0).count('aria-controls=') == 8
             and 'aria-controls="ai-drawer"' in console.group(0)):
         ok("tool rail panels and Manual mode expose their states")
     else:
@@ -385,8 +385,9 @@ def check_editor_ui() -> None:
     else:
         fail("film card frame styles")
 
-    if html.count('data-language-toggle') == 3:
-        ok("language switch is available on home, photo, and video screens")
+    welcome = re.search(r'<main id="welcome-screen".*?</main>', html, re.S)
+    if html.count('data-language-toggle') == 1 and welcome and 'data-language-toggle' in welcome.group(0):
+        ok("language switch is on the home screen")
     else:
         fail("language switch screen coverage", str(html.count('data-language-toggle')))
 

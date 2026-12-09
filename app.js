@@ -14,7 +14,7 @@
   'use strict';
 
   const PRESETS = window.FILM_PRESETS || [];
-  const DEFAULT_PRESET_ID = 'tide-matte';
+  const DEFAULT_PRESET_ID = 'natural';
   const DEFAULT_INTENSITY = 1.0;
 
   const CROP_MODES = {
@@ -407,7 +407,7 @@
     return dataUrl;
   }
 
-  function buildOutputFilename(photo) {
+  function buildOutputFilename(photo, usePreview = false) {
     const base = (photo.name || 'foto').replace(/\.[^/.]+$/, '');
     const p1 = presetById[photo.presetId] || PRESETS[0];
     const p2 = photo.preset2Id ? presetById[photo.preset2Id] : null;
@@ -419,7 +419,7 @@
     const fusTag = photo.fusionFile && photo.fusionMode > 0 ? '_Fusion' : '';
     const frameTag = photo.frameEnabled ? '_Marco' : '';
     const modeInfo = CROP_MODES[photo.cropMode] || CROP_MODES.original;
-    const expTag = exportProfile === 'png'
+    const expTag = usePreview ? '_Preview.jpg' : exportProfile === 'png'
       ? '_Master.png'
       : (exportProfile === 'original' ? '_Original.jpg' : '_RedesHD.jpg');
     return `${base}_BlueDot_${p1.slug}${mixTag}${aiTag}${bwTag}${fusTag}${frameTag}${modeInfo.suffix}${expTag}`;
@@ -1476,8 +1476,6 @@
       const firstAnalysis = !photo.aiProfile;
       if (firstAnalysis) {
         photo.aiProfile = eng.analyzePhoto(loaded.img, photo.exif);
-        photo.denoise = photo.aiProfile.autoDenoise || 0.0;
-        photo.deblurStrength = photo.aiProfile.autoDeblur || 0.0;
       }
       if (window.BlueDotLayers) {
         window.BlueDotLayers.ensurePhotoLayers(photo);
@@ -1561,20 +1559,13 @@
     if (!(photo.intensity > 0)) {
       photo.intensity = DEFAULT_INTENSITY;
     }
-    const preset = presetById[presetId];
-    if (preset && preset.defaultSpatial) {
-      const ds = preset.defaultSpatial;
-      photo.subjectPop = typeof ds.subjectPop === 'number' ? ds.subjectPop : 0.0;
-      photo.skyDrama = typeof ds.skyDrama === 'number' ? ds.skyDrama : 0.0;
-      photo.foregroundAnchor = typeof ds.foregroundAnchor === 'number' ? ds.foregroundAnchor : 0.0;
-      photo.ortonGlow = typeof ds.ortonGlow === 'number' ? ds.ortonGlow : 0.0;
-      photo.radialLight = typeof ds.radialLight === 'number' ? ds.radialLight : 0.0;
-    } else {
-      photo.subjectPop = 0.0;
-      photo.skyDrama = 0.0;
-      photo.foregroundAnchor = 0.0;
-      photo.ortonGlow = 0.0;
-      photo.radialLight = 0.0;
+    if (!photo.sceneMode) {
+      const spatial = presetById[presetId]?.defaultSpatial || {};
+      photo.subjectPop = spatial.subjectPop || 0;
+      photo.skyDrama = spatial.skyDrama || 0;
+      photo.foregroundAnchor = spatial.foregroundAnchor || 0;
+      photo.ortonGlow = spatial.ortonGlow || 0;
+      photo.radialLight = spatial.radialLight || 0;
     }
     updateHeaderControls();
     redrawPreview();
@@ -1610,7 +1601,7 @@
       profile.cloudGenre = structured ? genre : null;
       photo.sceneError = '';
       profile.autoRecipe = recipes[0];
-      profile.suggestions = recipes.slice(1);
+      profile.suggestions = recipes;
     }).catch((error) => {
       photo.sceneError = error.code === 'provider_auth'
         ? sceneText('La clave de IA online debe renovarse. Ajustes locales disponibles.', 'The online AI key must be renewed. Local adjustments are available.')
@@ -1652,8 +1643,11 @@
     const rec = sceneRecipe(photo, mode);
     applyPhotoAIRecipe(photo, rec, true);
     photo.sceneMode = mode;
+    const profile = photo.aiProfile;
+    if (!photo.denoise && profile.autoDenoise > 0) {
+      photo.denoise = rec.sceneEdit.genre === 'wildlife' ? profile.autoDenoise : Math.min(0.28, profile.autoDenoise * 0.60);
+    }
     if (rec.sceneEdit.genre === 'wildlife') {
-      const profile = photo.aiProfile;
       const view = currentPhotoView(photo);
       const focus = profile.autoRecipe.sceneEdit;
       const cloudFocusVisible = !view || (Number.isFinite(focus.x) && Number.isFinite(focus.y) &&
@@ -1662,13 +1656,12 @@
       const useLocalDetection = !view && profile.genre === 'wildlife';
       photo.editorialMode = NATURAL_WILDLIFE;
       photo.editorialStrength = 0.72;
-      photo.intensity = photo.aiLightStrength = photo.subjectPop = photo.skyDrama = photo.foregroundAnchor = photo.radialLight = 0;
+      photo.aiLightStrength = photo.subjectPop = photo.skyDrama = photo.foregroundAnchor = photo.radialLight = 0;
       photo.colorSat = 1;
       photo.useVisionMask = useVision;
       photo.sceneEdit = { ...photo.sceneEdit, useVisionMask: useVision,
         subjectSelection: !useVision && !useLocalDetection && !photo.wildlifeSubject
           ? window.BlueDotEngine.chooseWildlifeSubject(profile, view) : null };
-      if (photo.deblurStrength === profile.autoDeblur) photo.deblurStrength = 0;
     }
     pushEditHistory(photo, true);
     updateHeaderControls();
@@ -1688,10 +1681,12 @@
     photo.editorialMode = 0;
     photo.useVisionMask = false;
     photo.sceneEdit = recipe.sceneEdit || null;
-    if (presetById[recipe.presetId]) photo.presetId = recipe.presetId;
-    photo.intensity = bounded('intensity', automatic ? 0.35 : 0.65, 0.3);
-    photo.preset2Id = !automatic && presetById[recipe.preset2Id] ? recipe.preset2Id : null;
-    photo.intensity2 = photo.preset2Id ? bounded('intensity2', 0.18) : 0;
+    if (!automatic) {
+      if (presetById[recipe.presetId]) photo.presetId = recipe.presetId;
+      photo.intensity = bounded('intensity', 0.65, 0.3);
+      photo.preset2Id = presetById[recipe.preset2Id] ? recipe.preset2Id : null;
+      photo.intensity2 = photo.preset2Id ? bounded('intensity2', 0.18) : 0;
+    }
     photo.aiLightStrength = bounded('aiLightStrength', 0.55, 0.4);
     photo.aiDarkStrength = automatic ? 0 : bounded('aiDarkStrength', 0.28);
     photo.colorSat = bounded('colorSat', 1.08, 1);
@@ -3338,17 +3333,26 @@
       false
     );
     if (typeof onProgress === 'function') onProgress(100);
-    const outName = buildOutputFilename(photo);
+    const outName = buildOutputFilename(photo, true);
     const dim = window.BlueDotEngine.computeSocialDimensions(source.width, source.height, 'social');
     const file = new File([blob], outName, { type: blob.type || 'image/jpeg', lastModified: Date.now() });
-    file._telemetry = `${((dim.width * dim.height) / 1000000).toFixed(1)} MP · ${dim.width}×${dim.height} · Redes HD`;
+    const quality = sceneText('Calidad de vista previa', 'Preview quality');
+    file._telemetry = `${quality} · ${dim.width}×${dim.height}`;
+    file._previewQuality = true;
     return file;
   }
 
   async function renderPhotoToFile(photo, onProgress) {
-    if (exportProfile === 'social' && photo === photos[activeIndex]) {
+    try {
+      return await renderSourcePhotoToFile(photo, onProgress);
+    } catch (error) {
+      if (exportProfile !== 'social' || photo !== photos[activeIndex]) throw error;
+      console.warn('BlueDot: social export from source failed', error);
       return renderSocialPreviewToFile(photo, onProgress);
     }
+  }
+
+  async function renderSourcePhotoToFile(photo, onProgress) {
     const isRawSrc = !!(window.BlueDotRaw && window.BlueDotRaw.isRawFile(photo.file));
     const useFullRaw = isRawSrc && exportProfile !== 'social';
     let loaded;
@@ -3380,8 +3384,6 @@
       let natH = exportSourceImg.naturalHeight || exportSourceImg.height;
       if (!photo.aiProfile) {
         photo.aiProfile = eng.analyzePhoto(exportSourceImg, photo.exif);
-        photo.denoise = photo.aiProfile.autoDenoise || 0.0;
-        photo.deblurStrength = photo.aiProfile.autoDeblur || 0.0;
       }
       if (photo.fusionFile && photo.fusionMode > 0 && photo.fusionAmount > 0.005) {
         fLoaded = await loadFusionImage(photo);
@@ -3546,7 +3548,7 @@
       readyDownloadBtn.textContent = 'Guardar vídeo';
     } else {
       readyShareBtn.classList.remove('is-hidden');
-      const labelQuality = exportProfile === 'png'
+      const labelQuality = files.some((file) => file._previewQuality) ? 'calidad de vista previa' : exportProfile === 'png'
         ? 'Master PNG sin pérdida'
         : (exportProfile === 'original' ? 'JPEG original' : 'Redes HD');
       readyTitle.textContent = files.length > 1
@@ -3899,8 +3901,8 @@
     photo.angle = 0.0;
     photo.cropOffsets = {};
     photo.sharpStrength = 0.0;
-    photo.deblurStrength = (photo.aiProfile && photo.aiProfile.autoDeblur) || 0.0;
-    photo.denoise = (photo.aiProfile && photo.aiProfile.autoDenoise) || 0.0;
+    photo.deblurStrength = 0.0;
+    photo.denoise = 0.0;
     photo.hasMask = false;
     if (photo.maskCanvas) {
       photo.maskCanvas.width = 0;

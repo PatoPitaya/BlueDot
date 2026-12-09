@@ -19,6 +19,7 @@
   const ATLAS_DIM = LUT_SIZE * ATLAS_TILES; // 512
 
   const VIDEO_PRESETS = [
+    ...(global.BlueDotEngine?.quickLooks || []),
     {
       id: 'tide-matte',
       name: 'Tide Matte',
@@ -491,8 +492,10 @@
         vec3 lin = pow(c, vec3(1.85));
         float gain = pow(2.0, u_autoExp);
         float lumLin = dot(lin, vec3(0.2126, 0.7152, 0.0722));
-        float protect = u_autoExp > 0.0 ? (1.0 - smoothstep(0.46, 0.95, lumLin) * 0.78) : 1.0;
-        vec3 boosted = lin * mix(1.0, gain, protect);
+        float peak = max(lin.r, max(lin.g, lin.b));
+        float protect = 1.0 - smoothstep(0.46, 0.95, max(lumLin, peak * 0.90)) * 0.78;
+        float exposureGain = u_autoExp > 0.0 ? min(mix(1.0, gain, protect), 1.0 / max(peak, 0.001)) : gain;
+        vec3 boosted = lin * exposureGain;
         c = clamp(pow(boosted, vec3(1.0 / 1.85)), 0.0, 1.0);
       }
 
@@ -500,15 +503,16 @@
       if (u_autoShadow > 0.005) {
         float shadowBand = 1.0 - smoothstep(0.04, 0.54, lum);
         float guard = smoothstep(0.004, 0.032, lum);
-        float lift = u_autoShadow * shadowBand * guard;
+        float peak = max(c.r, max(c.g, c.b));
+        float lift = u_autoShadow * shadowBand * guard * (1.0 - smoothstep(0.68, 0.99, peak));
         float targetLum = lum + lift * (0.24 * (1.0 - lum));
         c = clamp(c * min(targetLum / max(lum, 0.002), 2.4), 0.0, 1.0);
       }
 
       if (u_autoHi > 0.005) {
         float lumNow = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        float hiMask = smoothstep(0.58, 0.99, lumNow);
-        c = clamp(c * (1.0 - u_autoHi * 0.22 * hiMask), 0.0, 1.0);
+        float hiMask = smoothstep(0.64, 0.99, max(lumNow, max(c.r, max(c.g, c.b)) * 0.90));
+        c = clamp(c * (1.0 - u_autoHi * 0.14 * hiMask), 0.0, 1.0);
       }
       return c;
     }
@@ -775,9 +779,10 @@
 
       // Hue-preserving soft highlight knee before grain & dithering
       float mxOut = max(graded.r, max(graded.g, graded.b));
-      if (mxOut > 0.86) {
+      float mxBase = max(baseCol.r, max(baseCol.g, baseCol.b));
+      if (mxOut > max(0.86, mxBase)) {
         float overOut = (mxOut - 0.86) / 0.14;
-        float kneeOut = 0.86 + 0.14 * ((overOut * 1.12) / (1.0 + 0.28 * overOut));
+        float kneeOut = max(mxBase, 0.86 + 0.14 * overOut / (1.0 + 0.18 * overOut));
         graded = clamp(graded * (kneeOut / max(mxOut, 0.001)), 0.0, 1.0);
       }
 
@@ -992,7 +997,7 @@
      * so "✦ IA Auto Balance" adapts cleanly to dark scenes, backlit skies, or log footage.
      */
     analyzeVideoFrame(videoEl) {
-      const fallback = { exposure: 0.08, shadowLift: 0.28, hiRec: 0.30, wb: [1.0, 1.0, 1.0], label: 'Balanceado' };
+      const fallback = { exposure: 0, shadowLift: 0, hiRec: 0, wb: [1, 1, 1], label: 'Balanceado' };
       if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth) return fallback;
 
       if (!this.scratchCanvas) {
@@ -1024,6 +1029,7 @@
       let sumL = 0;
       let brightCount = 0;
       let darkCount = 0;
+      let neutralCount = 0;
 
       for (let i = 0; i < pixels.length; i += 4) {
         const r = pixels[i];
@@ -1031,12 +1037,16 @@
         const b = pixels[i + 2];
         const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
         bins[Math.min(63, (lum * 0.249) | 0)]++;
-        sumR += r;
-        sumG += g;
-        sumB += b;
         sumL += lum;
-        if (Math.max(r, g, b) > 218) brightCount++;
+        const peak = Math.max(r, g, b);
+        if (peak > 218) brightCount++;
         if (lum < 48) darkCount++;
+        if (lum > 72 && peak < 235 && peak - Math.min(r, g, b) < 26) {
+          sumR += r;
+          sumG += g;
+          sumB += b;
+          neutralCount++;
+        }
         total++;
       }
 
@@ -1055,27 +1065,22 @@
         }
       }
 
-      let exposure = clamp((0.46 - p50) * 0.85, -0.35, 0.52);
-      if (darkRatio > 0.35 && brightRatio > 0.04 && exposure > 0.0) {
-        exposure = Math.min(exposure, 0.18);
-      } else if (brightRatio > 0.14 && exposure > 0.0) {
+      const night = darkRatio > 0.42;
+      let exposure = clamp((0.46 - p50) * 0.72, -0.25, night ? 0.14 : 0.30);
+      if (brightRatio > 0.14 && exposure > 0.0) {
         exposure *= 0.45;
       }
-      const shadowLift = clamp(0.18 + darkRatio * 0.70, 0.14, 0.58);
-      const hiRec = clamp(0.22 + brightRatio * 0.90, 0.18, 0.65);
+      const shadowLift = night ? 0.13 : clamp((darkRatio - 0.10) * 0.75, 0, 0.27);
+      const hiRec = clamp(brightRatio * 1.16, 0, 0.38);
 
-      const avgR = Math.max(1, sumR / total);
-      const avgG = Math.max(1, sumG / total);
-      const avgB = Math.max(1, sumB / total);
-      const avgGray = (avgR + avgG + avgB) / 3.0;
-      const wb = [
-        clamp(1.0 + (avgGray / avgR - 1.0) * 0.34, 0.90, 1.12),
-        clamp(1.0 + (avgGray / avgG - 1.0) * 0.24, 0.94, 1.08),
-        clamp(1.0 + (avgGray / avgB - 1.0) * 0.34, 0.90, 1.12)
-      ];
+      let wb = [1, 1, 1];
+      if (!night && neutralCount >= total * 0.08) {
+        const gray = (sumR + sumG + sumB) / 3;
+        wb = [sumR, sumG, sumB].map((channel) => clamp(1 + (gray / channel - 1) * 0.30, 0.96, 1.04));
+      }
 
       let label = 'Balanceado';
-      if (darkRatio > 0.42) label = 'Nocturna / Sombras';
+      if (night) label = 'Nocturna / Sombras';
       else if (brightRatio > 0.18) label = 'Contraluz / Cielo';
       else if (meanL > 0.62) label = 'Luz Intensa';
 
