@@ -56,6 +56,7 @@
   const vidIconPlay        = document.getElementById('vid-icon-play');
   const vidIconPause       = document.getElementById('vid-icon-pause');
   const videoStatusBadge   = document.getElementById('video-status-badge');
+  const videoLoadStatus    = document.getElementById('video-load-status');
   const videoOriginalBadge = document.getElementById('video-original-badge');
   const videoReframeHint   = document.getElementById('video-reframe-hint');
   const videoClipStripWrap = document.getElementById('video-clip-strip-wrap');
@@ -114,7 +115,9 @@
   let clips = [];
   let activeClipIdx = -1;
   let rafId = null;
-  const useVideoClock = typeof videoEl.requestVideoFrameCallback === 'function';
+  let clipLoad = null;
+  let playAttempt = 0;
+  const mobilePreview = window.matchMedia('(pointer: coarse)').matches;
   let isPlaying = false;
   let isComparing = false;
   let activePanel = null;
@@ -199,6 +202,67 @@
     return Number.isFinite(d) && d > 0 ? d : 0;
   }
 
+  function showVideoLoadStatus(message) {
+    videoLoadStatus.textContent = message || '';
+    videoLoadStatus.classList.toggle('is-hidden', !message);
+  }
+
+  function waitForFirstVideoFrame(url, signal) {
+    return new Promise((resolve, reject) => {
+      const events = ['loadeddata', 'canplay', 'seeked'];
+      let warming = false;
+      let wasMuted = videoEl.muted;
+      const cleanup = () => {
+        clearTimeout(timeout);
+        clearTimeout(warmupTimer);
+        for (const event of events) videoEl.removeEventListener(event, onReady);
+        videoEl.removeEventListener('error', onError);
+        signal.removeEventListener('abort', onAbort);
+      };
+      const onReady = () => {
+        if (videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) return;
+        cleanup();
+        if (warming) {
+          videoEl.pause();
+          videoEl.muted = wasMuted;
+        }
+        resolve();
+      };
+      const onError = () => {
+        cleanup();
+        const code = videoEl.error?.code;
+        reject(new Error(code === 3 || code === 4
+          ? 'El navegador no puede leer este vídeo. Prueba con un MP4 H.264.'
+          : 'No se pudo leer el vídeo. Vuelve a elegirlo.'));
+      };
+      const onAbort = () => {
+        cleanup();
+        reject(new DOMException('Clip changed', 'AbortError'));
+      };
+      const timeout = setTimeout(() => {
+        cleanup();
+        if (warming) {
+          videoEl.pause();
+          videoEl.muted = wasMuted;
+        }
+        reject(new Error('El vídeo tardó demasiado en abrirse. Vuelve a elegirlo o prueba con un clip corto.'));
+      }, 12000);
+      // Some mobile browsers defer decoding until playback even with preload="auto".
+      const warmupTimer = mobilePreview ? setTimeout(() => {
+        warming = true;
+        wasMuted = videoEl.muted;
+        videoEl.muted = true;
+        videoEl.play().catch(() => {});
+      }, 900) : null;
+      for (const event of events) videoEl.addEventListener(event, onReady);
+      videoEl.addEventListener('error', onError);
+      signal.addEventListener('abort', onAbort, { once: true });
+      videoEl.src = url;
+      videoEl.load();
+      onReady();
+    });
+  }
+
   let videoEngineWarned = false;
   function ensureVideoEngine() {
     if (!engine && videoCanvas) {
@@ -229,6 +293,7 @@
       name: file.name || 'clip.mp4',
       url: URL.createObjectURL(file),
       duration: 0,
+      ready: false,
       width: 0,
       height: 0,
       presetId: defPreset ? defPreset.id : 'tide-matte',
@@ -276,6 +341,9 @@
   }
 
   function revokeAllClips() {
+    clipLoad?.abort();
+    clipLoad = null;
+    playAttempt++;
     try { videoEl.pause(); } catch (_) {}
     videoEl.removeAttribute('src');
     videoEl.load();
@@ -395,11 +463,16 @@
     };
   }
 
-  function renderCurrentVideoFrame() {
+  function renderCurrentVideoFrame(verifyFrame = false) {
     const clip = clips[activeClipIdx];
     const eng = ensureVideoEngine();
-    if (!clip || !eng || videoEl.readyState < 2) return;
-    eng.render(videoEl, { ...videoRenderState(clip), compareOriginal: isComparing, time: videoEl.currentTime });
+    if (!clip || !eng || videoEl.readyState < 2) return false;
+    return eng.render(videoEl, {
+      ...videoRenderState(clip), compareOriginal: isComparing, time: videoEl.currentTime,
+      maxPreviewEdge: mobilePreview ? 1080 : 1440,
+      previewUploadEdge: mobilePreview ? 1080 : 1920,
+      stageVideoFrame: mobilePreview, verifyFrame: verifyFrame === true
+    });
   }
 
   function updateTimelineUI() {
@@ -522,63 +595,69 @@
 
   function startRenderLoop() {
     if (rafId !== null) return;
-    const schedule = () => {
-      rafId = useVideoClock ? videoEl.requestVideoFrameCallback(tick) : requestAnimationFrame(tick);
-    };
-    const tick = () => {
+    let lastDraw = 0;
+    let lastTime = -1;
+    // Hidden decoder elements may stop receiving decoded-frame callbacks on Android.
+    const tick = (now) => {
+      rafId = null;
       const clip = clips[activeClipIdx];
       if (!clip || videoEditorScreen.classList.contains('is-hidden')) {
-        stopRenderLoop();
         return;
       }
       if (isPlaying && !videoEl.paused) {
         if (clip.trimEnd > clip.trimStart + 0.1 && videoEl.currentTime >= clip.trimEnd) {
           videoEl.currentTime = clip.trimStart;
         }
-        renderCurrentVideoFrame();
-        updateTimelineUI();
-        schedule();
-      } else {
-        stopRenderLoop();
+        if (now - lastDraw >= (mobilePreview ? 31 : 15) && lastTime !== videoEl.currentTime) {
+          lastDraw = now;
+          lastTime = videoEl.currentTime;
+          renderCurrentVideoFrame();
+          updateTimelineUI();
+        }
+        rafId = requestAnimationFrame(tick);
       }
     };
-    schedule();
+    rafId = requestAnimationFrame(tick);
   }
 
   function stopRenderLoop() {
     if (rafId !== null) {
-      if (useVideoClock) videoEl.cancelVideoFrameCallback(rafId);
-      else cancelAnimationFrame(rafId);
+      cancelAnimationFrame(rafId);
       rafId = null;
     }
   }
 
   function setPlaying(shouldPlay) {
     const clip = clips[activeClipIdx];
-    if (!clip || videoEl.readyState < 2) return;
-    const spd = SPEEDS[clip.speedIdx] || SPEEDS[0];
-
-    if (shouldPlay) {
-      if (videoEl.currentTime < clip.trimStart || videoEl.currentTime >= clip.trimEnd - 0.05) {
-        videoEl.currentTime = clip.trimStart;
-      }
-      videoEl.playbackRate = spd.val;
-      videoEl.muted = spd.val < 0.99;
-      videoEl.play().then(() => {
-        isPlaying = true;
-        updateVideoControlsUI();
-        startRenderLoop();
-      }).catch(() => {
-        isPlaying = false;
-        updateVideoControlsUI();
-      });
-    } else {
-      try { videoEl.pause(); } catch (_) {}
+    const attempt = ++playAttempt;
+    if (!shouldPlay) {
+      videoEl.pause();
       isPlaying = false;
       stopRenderLoop();
-      updateVideoControlsUI();
-      renderCurrentVideoFrame();
+      if (clip?.ready) {
+        updateVideoControlsUI();
+        renderCurrentVideoFrame();
+      }
+      return;
     }
+    if (!clip?.ready || videoEl.readyState < 2) return;
+    const spd = SPEEDS[clip.speedIdx] || SPEEDS[0];
+    if (videoEl.currentTime < clip.trimStart || videoEl.currentTime >= clip.trimEnd - 0.05) {
+      videoEl.currentTime = clip.trimStart;
+    }
+    videoEl.playbackRate = spd.val;
+    videoEl.muted = spd.val < 0.99;
+    videoEl.play().then(() => {
+      if (attempt !== playAttempt) return;
+      isPlaying = true;
+      updateVideoControlsUI();
+      startRenderLoop();
+    }).catch(() => {
+      if (attempt !== playAttempt) return;
+      isPlaying = false;
+      updateVideoControlsUI();
+      shared().showToast('No se pudo reproducir este vídeo.');
+    });
   }
 
   function togglePlayPause() {
@@ -611,39 +690,32 @@
   async function loadActiveClip(idx) {
     const clip = clips[idx];
     if (!clip) return;
-    activeClipIdx = idx;
+    clipLoad?.abort();
+    const loading = new AbortController();
+    clipLoad = loading;
     setPlaying(false);
+    activeClipIdx = idx;
+    clip.ready = false;
+    videoPlayBtn.disabled = true;
+    videoExportBtn.disabled = true;
+    showVideoLoadStatus('Abriendo vídeo…');
     buildClipStrip();
 
-    const eng = ensureVideoEngine();
-    if (eng) eng.resetVideoTexture();
-
-    videoEl.muted = false;
-    videoEl.src = clip.url;
-    videoEl.load();
-
     try {
-      await new Promise((resolve, reject) => {
-        const onReady = () => {
-          cleanup();
-          resolve();
-        };
-        const onErr = () => {
-          cleanup();
-          reject(new Error('No se pudo cargar este vídeo.'));
-        };
-        const cleanup = () => {
-          videoEl.removeEventListener('loadeddata', onReady);
-          videoEl.removeEventListener('error', onErr);
-        };
-        videoEl.addEventListener('loadeddata', onReady, { once: true });
-        videoEl.addEventListener('error', onErr, { once: true });
-      });
-
+      await waitForFirstVideoFrame(clip.url, loading.signal);
+      if (loading.signal.aborted) return;
+      const eng = ensureVideoEngine();
+      if (!eng) throw new Error('No se pudo abrir el editor de vídeo. Cierra BlueDot y vuelve a abrirlo.');
+      eng.resetVideoTexture();
+      clip.width = videoEl.videoWidth;
+      clip.height = videoEl.videoHeight;
+      if (!renderCurrentVideoFrame(true)) {
+        throw new Error('No se pudo mostrar el vídeo. Vuelve a abrir BlueDot o prueba con un clip corto.');
+      }
       const resolvedDur = await resolveVideoDuration(videoEl);
-      clip.duration = Math.max(0.2, resolvedDur || 0);
-      clip.width = videoEl.videoWidth || 1920;
-      clip.height = videoEl.videoHeight || 1080;
+      if (loading.signal.aborted) return;
+      if (!(resolvedDur > 0)) throw new Error('No se pudo leer la duración del vídeo. Prueba con otro archivo.');
+      clip.duration = resolvedDur;
       if (!clip.trimEnd || clip.trimEnd > clip.duration) {
         clip.trimStart = 0;
         clip.trimEnd = clip.duration;
@@ -653,10 +725,10 @@
       videoEl.playbackRate = spd.val;
       videoEl.muted = spd.val < 0.99;
 
-      if (!clip.aiProfile && eng) {
-        clip.aiProfile = eng.analyzeVideoFrame(videoEl);
-      }
-
+      clip.ready = true;
+      videoPlayBtn.disabled = false;
+      videoExportBtn.disabled = false;
+      showVideoLoadStatus('');
       updateVideoControlsUI();
       renderCurrentVideoFrame();
       updateVideoPresetThumbnails();
@@ -667,7 +739,11 @@
         setTimeout(() => videoReframeHint.classList.add('is-hidden'), 3200);
       }
     } catch (err) {
-      shared().showToast((err && err.message) || 'Error al abrir el vídeo');
+      if (loading.signal.aborted) return;
+      const error = err instanceof Error ? err.message : 'Error al abrir el vídeo.';
+      showVideoLoadStatus(error);
+    } finally {
+      if (clipLoad === loading) clipLoad = null;
     }
   }
 
@@ -759,6 +835,26 @@
     renderCurrentVideoFrame();
     updateTimelineUI();
   });
+
+  videoCanvas.addEventListener('webglcontextlost', () => {
+    const clip = clips[activeClipIdx];
+    if (!clip?.ready) return;
+    clip.ready = false;
+    setPlaying(false);
+    videoPlayBtn.disabled = true;
+    videoExportBtn.disabled = true;
+    showVideoLoadStatus('Restaurando vista previa…');
+  });
+
+  videoCanvas.addEventListener('webglcontextrestored', () => requestAnimationFrame(() => {
+    const clip = clips[activeClipIdx];
+    if (clip && !clipLoad && videoEl.readyState >= 2 && renderCurrentVideoFrame()) {
+      clip.ready = clip.duration > 0;
+      videoPlayBtn.disabled = !clip.ready;
+      videoExportBtn.disabled = !clip.ready;
+      if (clip.ready) showVideoLoadStatus('');
+    }
+  }));
 
   // Algunos contenedores (WebM de MediaRecorder, MOV con índice al final) reportan
   // una duración provisional en loadeddata y la corrigen después con durationchange.
@@ -882,7 +978,7 @@
       isComparing = false;
       videoOriginalBadge.classList.add('is-hidden');
       renderCurrentVideoFrame();
-    } else if (!stagePointerState.moved && e && !e.target.closest('#video-play-btn')) {
+    } else if (!stagePointerState.moved && e?.type === 'pointerup' && !e.target.closest('#video-play-btn')) {
       togglePlayPause();
     }
     stagePointerState = null;
@@ -1251,7 +1347,7 @@
 
   videoExportBtn.addEventListener('click', async () => {
     const clip = clips[activeClipIdx];
-    if (!clip || !window.BlueDotVideoExporter) return;
+    if (!clip?.ready || !window.BlueDotVideoExporter) return;
     setPlaying(false);
     const fmt = FORMATS[clip.formatIdx] || FORMATS[0];
     const spd = SPEEDS[clip.speedIdx] || SPEEDS[0];

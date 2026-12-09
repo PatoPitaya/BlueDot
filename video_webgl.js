@@ -839,6 +839,7 @@
       this.program = null;
       this.quadBuffer = null;
       this.videoTexture = null;
+      this.uploadCanvas = null;
       this.lutTextures = {};
       this.uniforms = {};
       this.maxTextureSize = 2048;
@@ -1086,12 +1087,12 @@
      * Supports rotation, straighten angle, zoom, 2D pan, and dynamic export dimensions.
      */
     render(sourceEl, opts) {
-      if (!this.gl || !this.program || !sourceEl) return;
+      if (!this.gl || !this.program || !sourceEl) return false;
       const isVideo = typeof sourceEl.readyState === 'number';
-      if (isVideo && sourceEl.readyState < 2) return;
+      if (isVideo && sourceEl.readyState < 2) return false;
       const vw = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width;
       const vh = sourceEl.videoHeight || sourceEl.naturalHeight || sourceEl.height;
-      if (!vw || !vh) return;
+      if (!vw || !vh) return false;
 
       const options = opts || {};
       const format = options.format || 'orig';
@@ -1130,11 +1131,31 @@
       if (!this.videoTexture) {
         this.videoTexture = this._createTexture();
       }
+      const uploadCap = Math.min(this.maxTextureSize, options.previewUploadEdge || this.maxTextureSize);
+      const uploadScale = Math.min(1, uploadCap / Math.max(vw, vh));
+      const useStaging = !options.reuseTexture && (uploadScale < 1 || (isVideo && options.stageVideoFrame));
+      let uploadSource = sourceEl;
+      let textureWidth = vw;
+      let textureHeight = vh;
+      if (useStaging) {
+        textureWidth = Math.max(1, Math.round(vw * uploadScale));
+        textureHeight = Math.max(1, Math.round(vh * uploadScale));
+        if (!this.uploadCanvas) this.uploadCanvas = document.createElement('canvas');
+        const staging = this.uploadCanvas;
+        if (staging.width !== textureWidth || staging.height !== textureHeight) {
+          staging.width = textureWidth;
+          staging.height = textureHeight;
+        }
+        const ctx = staging.getContext('2d', { alpha: false });
+        if (!ctx) return false;
+        ctx.drawImage(sourceEl, 0, 0, textureWidth, textureHeight);
+        uploadSource = staging;
+      }
       if (!options.reuseTexture) {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.videoTexture);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sourceEl);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, uploadSource);
       } else {
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, this.videoTexture);
@@ -1150,7 +1171,7 @@
       gl.bindTexture(gl.TEXTURE_2D, secondLut);
       gl.uniform1f(this.uniforms.blendStrength, preset2 ? clamp(options.blendStrength || 0, 0, 1) : 0);
 
-      gl.uniform2f(this.uniforms.texSize, vw, vh);
+      gl.uniform2f(this.uniforms.texSize, textureWidth, textureHeight);
       gl.uniform2f(this.uniforms.uvCenter, crop.uvCenter[0], crop.uvCenter[1]);
       gl.uniform2f(this.uniforms.uvAxisX, crop.uvAxisX[0], crop.uvAxisX[1]);
       gl.uniform2f(this.uniforms.uvAxisY, crop.uvAxisY[0], crop.uvAxisY[1]);
@@ -1208,6 +1229,7 @@
       gl.uniform1f(this.uniforms.time, typeof options.time === 'number' ? options.time : (performance.now() * 0.001));
 
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+      return !options.verifyFrame || gl.getError() === gl.NO_ERROR;
     }
 
     /**
@@ -1291,6 +1313,11 @@
     }
 
     dispose() {
+      if (this.uploadCanvas) {
+        this.uploadCanvas.width = 0;
+        this.uploadCanvas.height = 0;
+        this.uploadCanvas = null;
+      }
       if (this._thumbEngine) {
         this._thumbEngine.dispose();
         this._thumbEngine = null;

@@ -1589,6 +1589,28 @@ textarea {
   opacity: 0.22;
 }
 
+#video-source-el {
+  position: absolute;
+  inset: auto auto 0 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.video-load-status {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  text-align: center;
+  color: #fff;
+  background: #222825;
+  pointer-events: none;
+}
+
 .video-play-btn:active {
   transform: scale(0.93);
 }

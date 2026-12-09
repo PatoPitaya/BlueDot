@@ -3210,13 +3210,46 @@
   previewWrapper.addEventListener('pointercancel', handlePointerEnd);
   previewWrapper.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  // On touchscreens a vertical scroll through a slider must not change its value.
+  function resetSlider(slider) {
+    if (slider.disabled) return;
+    const photo = photos[activeIndex];
+    if (slider === fxAmountSlider && activeFxTab === 'grain' && photo) {
+      photo.fxGrain = -1;
+      pushEditHistory(photo, true);
+      updateHeaderControls();
+      redrawPreview();
+      return;
+    }
+    let value = slider.dataset.resetValue ?? slider.defaultValue;
+    if (slider === editorialStrengthSlider) {
+      value = photo?.editorialMode === NATURAL_WILDLIFE ? 72 : photo?.editorialMode === 4 ? 88 : 78;
+    }
+    const before = slider.value;
+    slider.value = String(value);
+    if (slider.value === before) return;
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    slider.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function isSliderCenter(slider, x) {
+    const rect = slider.getBoundingClientRect();
+    return rect.width > 0 && Math.abs(x - (rect.left + rect.width / 2)) <= rect.width * 0.25;
+  }
+
+  // Vertical swipes scroll the panel. Two taps on the central part of the track reset the value.
   for (const slider of document.querySelectorAll('input.bluedot-slider[type="range"]')) {
     let drag = null;
+    let lastTap = null;
+    slider.addEventListener('dblclick', (event) => {
+      if (!isSliderCenter(slider, event.clientX)) return;
+      event.preventDefault();
+      resetSlider(slider);
+    });
     slider.addEventListener('pointerdown', (event) => {
       if (event.pointerType !== 'touch' || !event.isPrimary || slider.disabled) return;
       event.preventDefault();
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, value: slider.value, axis: null };
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, value: slider.value, axis: null,
+        start: performance.now() };
       slider.setPointerCapture(event.pointerId);
     });
     slider.addEventListener('pointermove', (event) => {
@@ -3246,8 +3279,21 @@
     const finish = (event) => {
       if (drag?.id !== event.pointerId) return;
       const changed = drag.axis === 'x';
+      const now = performance.now();
+      const tapped = event.type === 'pointerup' && !drag.axis && now - drag.start < 320 &&
+        Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 8 &&
+        isSliderCenter(slider, event.clientX);
       drag = null;
       if (changed) slider.dispatchEvent(new Event('change', { bubbles: true }));
+      if (!tapped) {
+        lastTap = null;
+      } else if (lastTap && now - lastTap.time < 350 &&
+          Math.hypot(lastTap.x - event.clientX, lastTap.y - event.clientY) < 26) {
+        lastTap = null;
+        resetSlider(slider);
+      } else {
+        lastTap = { time: now, x: event.clientX, y: event.clientY };
+      }
     };
     slider.addEventListener('pointerup', finish);
     slider.addEventListener('pointercancel', finish);

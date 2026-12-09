@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="./styles.css?v=87">
+  <link rel="stylesheet" href="./styles.css?v=89">
 </head>
 <body>
   <input id="file-input" type="file" accept="image/jpeg,image/png,image/x-sony-arw,image/x-adobe-dng,.arw,.ARW,.dng,.DNG,.cr2,.CR2,.cr3,.CR3,.nef,.NEF,.raf,.RAF,.orf,.ORF,.rw2,.RW2" multiple hidden>
@@ -366,7 +366,7 @@
       <div class="drawer-sliders drawer-sliders--compact">
         <label class="slider-item">
           <span class="slider-meta"><span>✦ IA Luz</span><span id="ai-light-val" class="slider-val">100%</span></span>
-          <input id="ai-light-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="100">
+          <input id="ai-light-slider" class="bluedot-slider" type="range" min="0" max="100" step="1" value="100" data-reset-value="0">
         </label>
         <label class="slider-item">
           <span class="slider-meta"><span>☾ IA Dark</span><span id="ai-dark-val" class="slider-val">0%</span></span>
@@ -698,7 +698,8 @@
           <span></span><span></span><span></span><span></span>
         </div>
         <canvas id="video-preview-canvas" class="preview-canvas"></canvas>
-        <video id="video-source-el" playsinline webkit-playsinline preload="auto" crossorigin="anonymous" hidden></video>
+        <video id="video-source-el" playsinline webkit-playsinline preload="auto" aria-hidden="true"></video>
+        <div id="video-load-status" class="video-load-status is-hidden" role="status" aria-live="polite"></div>
 
         <button id="video-play-btn" class="video-play-btn" type="button" aria-label="Reproducir o pausar">
           <svg id="vid-icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -931,10 +932,10 @@
   <script src="./inpaint_engine.js"></script>
   <script src="./layer_compositor.js?v=87"></script>
   <script src="./bluedot_ai.js?v=86"></script>
-  <script src="./i18n.js?v=87"></script>
-  <script src="./app.js?v=88"></script>
-  <script src="./video_webgl.js?v=86"></script>
+  <script src="./i18n.js?v=89"></script>
+  <script src="./app.js?v=89"></script>
+  <script src="./video_webgl.js?v=89"></script>
   <script src="./video_exporter.js?v=86"></script>
-  <script src="./video_app.js?v=86"></script>
+  <script src="./video_app.js?v=89"></script>
 </body>
 </html>
